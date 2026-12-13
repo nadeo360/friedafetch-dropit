@@ -23,7 +23,9 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DropItConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
-    async_add_entities(DropItCount(data.campaign, data.label, key, field) for key, (field, _) in SENSORS.items())
+    async_add_entities(
+        DropItCount(data.campaign, data.name or data.label, key, field) for key, (field, _) in SENSORS.items()
+    )
 
 
 class DropItCount(DropItEntity, SensorEntity):

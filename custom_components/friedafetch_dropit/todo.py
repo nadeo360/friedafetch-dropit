@@ -36,7 +36,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DropItConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
-    async_add_entities([DropItTodo(data.campaign, data.label, "tasks")])
+    async_add_entities([DropItTodo(data.campaign, data.name or data.label, "tasks")])
 
 
 class DropItTodo(DropItEntity, TodoListEntity):

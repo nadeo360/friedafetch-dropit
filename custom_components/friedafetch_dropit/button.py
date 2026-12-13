@@ -14,7 +14,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DropItConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     data = entry.runtime_data
-    async_add_entities([DropItRound(data.campaign, data.label, "start_round")])
+    async_add_entities([DropItRound(data.campaign, data.name or data.label, "start_round")])
 
 
 class DropItRound(DropItEntity, ButtonEntity):

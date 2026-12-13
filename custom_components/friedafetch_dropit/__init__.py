@@ -38,6 +38,7 @@ class DropIt:
     core_entry_id: str
     label: str
     clients: Any  # the Frieda account's ICloudClients
+    name: str = ""  # the display name from Frieda: devices are named after it
 
 
 type DropItConfigEntry = ConfigEntry[DropIt]
@@ -139,7 +140,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: DropItConfigEntry) -> bo
     campaign = Campaign(hass, entry.entry_id, catalog, mail, dict(entry.options), blocked=blocked)
     await campaign.async_load()
     entry.runtime_data = DropIt(
-        campaign=campaign, core_entry_id=core.entry_id, label=account_label(core), clients=clients
+        campaign=campaign,
+        core_entry_id=core.entry_id,
+        label=account_label(core),
+        clients=clients,
+        name=_display_name(hass, core),
     )
 
     async def _tick(now: datetime | None = None) -> None:
@@ -210,3 +215,12 @@ async def _check_frieda_version(hass: HomeAssistant) -> None:
         )
     else:
         ir.async_delete_issue(hass, DOMAIN, "frieda_too_old")
+
+
+def _display_name(hass: HomeAssistant, core: ConfigEntry) -> str:
+    """The account's name for people, from Frieda (3.0); with an older Frieda the account label."""
+    try:
+        from custom_components.friedafetch.accounts import display_name  # noqa: PLC0415
+    except ImportError:
+        return core.title
+    return display_name(hass, core)
