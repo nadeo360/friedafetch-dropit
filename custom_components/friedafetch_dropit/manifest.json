@@ -1,0 +1,20 @@
+{
+  "domain": "friedafetch_dropit",
+  "name": "Frieda Drop It",
+  "codeowners": [
+    "@nadeo360"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "frontend",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "documentation": "https://github.com/nadeo360/friedafetch-dropit",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/nadeo360/friedafetch-dropit/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

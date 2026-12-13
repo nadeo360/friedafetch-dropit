@@ -1,0 +1,188 @@
+"""Shared fixtures: a loaded Frieda account to attach Drop It to, and a mail account that only records."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.friedafetch_dropit.catalog import Catalog
+
+pytest_plugins = "pytest_homeassistant_custom_component"
+
+APPLE_ID = "test@icloud.com"
+APP_PASSWORD = "abcd-efgh-ijkl-mnop"
+PERSON = {
+    "full_name": "Erika Mustermann",
+    "address": "Heidestraße 17\n51147 Köln",
+    "former_addresses": "",
+    "emails": "erika@example.org",
+    "country": "de",
+}
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
+    return
+
+
+@pytest.fixture(autouse=True)
+def no_network() -> Generator[None]:
+    """Frieda's CalDAV discovery, contacts and the unread count succeed without network."""
+    with (
+        patch(
+            "custom_components.friedafetch.caldav_client.ICloudCalDav.async_discover",
+            new_callable=AsyncMock,
+            return_value="https://p01-caldav.icloud.com/1/calendars/",
+        ),
+        patch("custom_components.friedafetch.carddav_client.ICloudCardDav.async_search", AsyncMock(return_value=[])),
+        patch("custom_components.friedafetch.mail.ICloudMail.async_search_uids", AsyncMock(return_value=[])),
+    ):
+        yield
+
+
+@pytest.fixture
+def sent() -> Generator[AsyncMock]:
+    """Every letter that would leave through SMTP."""
+    with patch(
+        "custom_components.friedafetch.mail.ICloudMail.async_send", AsyncMock(return_value={"message_id": "<x>"})
+    ) as send:
+        yield send
+
+
+@pytest.fixture
+def inbox() -> Generator[AsyncMock]:
+    with patch("custom_components.friedafetch.mail.ICloudMail.async_search", AsyncMock(return_value=[])) as search:
+        yield search
+
+
+def core_entry(**options: Any) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain="friedafetch",
+        title=APPLE_ID,
+        unique_id=APPLE_ID,
+        data={"apple_id": APPLE_ID, "app_password": APP_PASSWORD},
+        options=options,
+    )
+
+
+async def setup_core(hass: HomeAssistant, **options: Any) -> MockConfigEntry:
+    entry = core_entry(**options)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def setup_dropit(hass: HomeAssistant, core: MockConfigEntry, **options: Any) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain="friedafetch_dropit",
+        title="Drop It (test)",
+        unique_id=core.entry_id,
+        data={"account": core.entry_id},
+        options={**PERSON, **options},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+class FakeMail:
+    """Stands in for Frieda's ICloudMail in the unit tests of the campaign."""
+
+    def __init__(self, address: str = "me@icloud.com") -> None:
+        self.from_address = address
+        self.sent: list[dict[str, Any]] = []
+        self.inbox: list[dict[str, Any]] = []
+        self.bodies: dict[int, str] = {}
+        self.fail: Exception | None = None
+
+    async def async_send(self, *, to: list[str], subject: str, body: str, **_: Any) -> dict[str, Any]:
+        if self.fail:
+            raise self.fail
+        self.sent.append({"to": to, "subject": subject, "body": body})
+        return {"message_id": f"<{len(self.sent)}@x>"}
+
+    async def async_search(self, mailbox: str = "INBOX", **_: Any) -> list[dict[str, Any]]:
+        return list(self.inbox)
+
+    async def async_get_message(self, mailbox: str, uid: int, **_: Any) -> dict[str, Any]:
+        return {"body": self.bodies.get(uid, "")}
+
+    def reply(self, uid: int, sender: str, subject: str, date: str = "2027-01-10T10:00:00+01:00") -> None:
+        self.inbox.append(
+            {
+                "uid": uid,
+                "mailbox": "INBOX",
+                "subject": subject,
+                "from": [{"name": "", "email": sender}],
+                "date": date,
+                "message_id": f"<reply-{uid}@x>",
+            }
+        )
+
+
+SMALL_CATALOG = {
+    "version": "2026.12.13",
+    "sources": {},
+    "brokers": [
+        {
+            "id": "da-acme",
+            "name": "ACME Adressen GmbH",
+            "email": "datenschutz@acme.example",
+            "countries": ["de"],
+            "region": "eu",
+            "categories": ["addresses"],
+        },
+        {
+            "id": "da-adtech",
+            "name": "AdTech Ltd",
+            "email": "privacy@adtech.example",
+            "countries": ["all"],
+            "region": "eu",
+            "categories": ["ads"],
+        },
+        {
+            "id": "da-gb-only",
+            "name": "UK Lists",
+            "email": "dpo@uklists.example",
+            "countries": ["gb"],
+            "region": "eu",
+            "categories": ["addresses"],
+        },
+        {
+            "id": "da-credit",
+            "name": "Auskunftei AG",
+            "email": "datenschutz@auskunftei.example",
+            "countries": ["de"],
+            "region": "eu",
+            "categories": ["credit"],
+        },
+        {
+            "id": "da-formonly",
+            "name": "Formular GmbH",
+            "email": "",
+            "webform": "https://form.example/privacy",
+            "countries": ["de"],
+            "region": "eu",
+            "categories": ["ads"],
+        },
+        {
+            "id": "ca-1",
+            "name": "People Finder Inc.",
+            "email": "privacy@peoplefinder.example",
+            "region": "us",
+            "categories": ["broker"],
+        },
+    ],
+}
+
+
+@pytest.fixture
+def catalog() -> Catalog:
+    return Catalog(SMALL_CATALOG)

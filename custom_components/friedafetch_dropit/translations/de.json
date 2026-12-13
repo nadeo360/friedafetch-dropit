@@ -1,0 +1,153 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Frieda Drop It",
+        "description": "Drop It schickt Datenhändlern in deinem Namen Löschanträge nach der DSGVO und behält die Fristen im Blick. Die Briefe gehen über das E-Mail-Konto eines Frieda-Kontos. Zu Beginn ist der Testmodus an: Jeder Brief geht dann nur an dich selbst.",
+        "data": {
+          "account": "Frieda-Konto"
+        }
+      },
+      "person": {
+        "title": "Um wen geht es?",
+        "description": "Diese Angaben stehen in jedem Brief, damit die Firmen deine Daten finden. Gib nur an, was nötig ist. Die Angaben bleiben in Home Assistant und werden in Diagnosedaten ausgeblendet.",
+        "data": {
+          "full_name": "Vor- und Nachname",
+          "address": "Anschrift",
+          "former_addresses": "Frühere Anschriften",
+          "emails": "Weitere E-Mail-Adressen",
+          "country": "Land, in dem du lebst"
+        },
+        "data_description": {
+          "address": "Straße, PLZ und Ort, eine Angabe pro Zeile.",
+          "former_addresses": "Optional. Hilft, alte Datensätze zu finden.",
+          "emails": "Optional, eine pro Zeile. Die Adresse des Frieda-Kontos ist immer dabei.",
+          "country": "Bestimmt die Sprache der Briefe und welche europäischen Firmen dazugehören."
+        }
+      }
+    },
+    "error": {
+      "required": "Bitte ausfüllen.",
+      "too_long": "Zu lang (höchstens 500 Zeichen).",
+      "bad_email": "Mindestens eine Angabe ist keine E-Mail-Adresse."
+    },
+    "abort": {
+      "no_frieda": "Richte zuerst die Integration Frieda (friedafetch) ein.",
+      "already_configured": "Drop It ist bereits für alle Frieda-Konten eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Frieda Drop It",
+        "menu_options": {
+          "person": "Persönliche Angaben",
+          "scope": "Welche Firmen",
+          "sending": "Versand und Testmodus"
+        }
+      },
+      "person": {
+        "title": "Persönliche Angaben",
+        "description": "Diese Angaben stehen in jedem Brief.",
+        "data": {
+          "full_name": "Vor- und Nachname",
+          "address": "Anschrift",
+          "former_addresses": "Frühere Anschriften",
+          "emails": "Weitere E-Mail-Adressen",
+          "country": "Land, in dem du lebst"
+        },
+        "data_description": {
+          "address": "Straße, PLZ und Ort, eine Angabe pro Zeile.",
+          "former_addresses": "Optional.",
+          "emails": "Optional, eine pro Zeile.",
+          "country": "Bestimmt die Sprache der Briefe."
+        }
+      },
+      "scope": {
+        "title": "Welche Firmen",
+        "description": "Die Liste stammt aus der Datenbank von datenanfragen.de und dem kalifornischen Register der Datenhändler. Plattformen, bei denen du ein Konto haben könntest (z. B. Google oder Payback), sind bewusst nicht dabei.",
+        "data": {
+          "region_eu": "Europäische Datenhändler und Werbefirmen",
+          "region_us": "US-Datenhändler (kalifornisches Register)",
+          "credit_agencies": "Auskunfteien (z. B. SCHUFA)",
+          "repeat_months": "Wiederholen nach (Monaten)"
+        },
+        "data_description": {
+          "region_us": "Für sie gilt die DSGVO, soweit sie Daten von Menschen in der EU verarbeiten. Nicht alle antworten.",
+          "credit_agencies": "Sie bekommen nur ein Auskunftsersuchen, nie einen Löschantrag.",
+          "repeat_months": "Erledigte Firmen bekommen danach erneut einen Brief, weil viele Daten wieder einkaufen. 0 = nie."
+        }
+      },
+      "sending": {
+        "title": "Versand und Testmodus",
+        "description": "Im Testmodus geht jeder Brief an dich selbst, mit dem echten Empfänger im Betreff. Schalte ihn erst aus, wenn die Briefe stimmen. Danach gehen echte Anträge in deinem Namen hinaus, und die Testläufe werden vergessen.",
+        "data": {
+          "live": "Echte Briefe an die Firmen senden",
+          "live_confirm": "Ich habe die Briefe geprüft und will, dass sie in meinem Namen verschickt werden",
+          "daily_limit": "Briefe pro Tag (höchstens)"
+        },
+        "data_description": {
+          "daily_limit": "Briefe gehen einzeln zwischen 7 und 21 Uhr hinaus. Wenige pro Tag wirken nicht wie Spam."
+        }
+      }
+    },
+    "error": {
+      "required": "Bitte ausfüllen.",
+      "too_long": "Zu lang (höchstens 500 Zeichen).",
+      "bad_email": "Mindestens eine Angabe ist keine E-Mail-Adresse.",
+      "confirm_live": "Bitte bestätige, dass echte Briefe hinausgehen sollen."
+    }
+  },
+  "selector": {
+    "country": {
+      "options": {
+        "de": "Deutschland",
+        "at": "Österreich",
+        "ch": "Schweiz",
+        "other": "Ein anderes Land"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "open": {
+        "name": "Offene Anträge"
+      },
+      "todo": {
+        "name": "Zu erledigen"
+      },
+      "done": {
+        "name": "Erledigt"
+      },
+      "queued": {
+        "name": "Warteschlange"
+      }
+    },
+    "button": {
+      "start_round": {
+        "name": "Aus! – Runde starten"
+      }
+    },
+    "todo": {
+      "tasks": {
+        "name": "Aufgaben"
+      }
+    }
+  },
+  "services": {
+    "start_round": {
+      "name": "Runde starten",
+      "description": "Setzt alle Firmen ohne laufenden Antrag in die Warteschlange. Erledigte kommen erst nach der Wiederholungsfrist wieder dran."
+    }
+  },
+  "issues": {
+    "frieda_unavailable": {
+      "title": "Frieda fehlt",
+      "description": "Frieda Drop It braucht die Integration Frieda (friedafetch). Installiere oder aktualisiere sie."
+    },
+    "frieda_too_old": {
+      "title": "Frieda ist zu alt",
+      "description": "Drop It braucht Frieda {needed} oder neuer; installiert ist {version}."
+    }
+  }
+}

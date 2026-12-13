@@ -1,0 +1,596 @@
+"""The requests to the brokers: queue, sending, deadlines, replies and what the user decides.
+
+One record per broker (``records[broker_id]``) holds where its request stands. Letters leave one at a time, only
+between SEND_HOURS and at most ``daily_limit`` per 24 hours. In test mode every letter goes to the user's own
+address instead of the broker's; switching test mode off forgets those test records, so nothing counts as sent that
+never reached a broker.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .catalog import Broker, Catalog
+from .const import (
+    ANSWER_MONTHS,
+    CONF_COUNTRY,
+    CONF_CREDIT,
+    CONF_DAILY_LIMIT,
+    CONF_LIVE,
+    CONF_REGION_EU,
+    CONF_REGION_US,
+    CONF_REPEAT_MONTHS,
+    DEFAULT_COUNTRY,
+    DEFAULT_CREDIT,
+    DEFAULT_DAILY_LIMIT,
+    DEFAULT_LIVE,
+    DEFAULT_REGION_EU,
+    DEFAULT_REGION_US,
+    DEFAULT_REPEAT_MONTHS,
+    DOMAIN,
+    EVENT,
+    MAX_DAILY_LIMIT,
+    OPEN,
+    OUTCOMES,
+    REMINDER_DAYS,
+    SEND_HOURS,
+    ST_ACTION,
+    ST_ANSWERED,
+    ST_DONE,
+    ST_EXCLUDED,
+    ST_FAILED,
+    ST_FORM,
+    ST_NEW,
+    ST_OVERDUE,
+    ST_QUEUED,
+    ST_REMIND,
+    ST_REMINDED,
+    ST_SENT,
+    STATUSES,
+    STORE_VERSION,
+    TODO,
+)
+from .letters import Letter, Person, complaint_draft, find_refs, new_ref, reminder_letter, request_letter
+
+_LOGGER = logging.getLogger(__name__)
+
+HISTORY_MAX = 30
+SEEN_MAX = 1000
+MAX_ATTEMPTS = 3  # a letter that fails this often is marked failed
+PAUSE_AFTER_ERROR = timedelta(minutes=30)
+SCAN_LIMIT = 100
+BOUNCE_SENDERS = ("mailer-daemon", "postmaster", "mail-daemon")
+# a reply may still come after the reminder or after the user asked for an identity check
+REPLY_STATUSES = (*OPEN, ST_OVERDUE, ST_ACTION)
+
+
+class CampaignError(Exception):
+    """A request of the user that cannot be carried out (unknown broker, wrong action)."""
+
+
+def add_months(moment: datetime, months: int) -> datetime:
+    """The same day ``months`` later (the last day of a shorter month)."""
+    month = moment.month - 1 + months
+    year = moment.year + month // 12
+    month = month % 12 + 1
+    days = [31, 29 if year % 4 == 0 and (year % 100 or year % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    return moment.replace(year=year, month=month, day=min(moment.day, days[month - 1]))
+
+
+def _iso(moment: datetime | None) -> str | None:
+    return moment.isoformat(timespec="seconds") if moment else None
+
+
+def _parse(value: Any) -> datetime | None:
+    return dt_util.parse_datetime(str(value)) if value else None
+
+
+def signal(entry_id: str) -> str:
+    return f"{DOMAIN}_update_{entry_id}"
+
+
+class Campaign:
+    """Everything Drop It does for one Frieda account."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        catalog: Catalog,
+        mail: Any,
+        options: dict[str, Any],
+        *,
+        blocked: str | None = None,
+    ) -> None:
+        self.hass = hass
+        self.entry_id = entry_id
+        self.catalog = catalog
+        self.mail = mail
+        self.options = options
+        self.core_blocked = blocked  # "read_only" / "mail_disabled": the Frieda account must not send
+        self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry_id}", private=True)
+        self.records: dict[str, dict[str, Any]] = {}
+        self.sent_log: list[str] = []
+        self.seen: list[str] = []
+        self.last_scan: str | None = None
+        self.last_error: str | None = None
+        self.paused_until: datetime | None = None
+        self._lock = asyncio.Lock()
+
+    # ------------------------------------------------------------ settings
+    @property
+    def own_address(self) -> str:
+        return str(getattr(self.mail, "from_address", "") or "")
+
+    @property
+    def person(self) -> Person:
+        return Person.from_options(self.options, self.own_address)
+
+    @property
+    def country(self) -> str:
+        return str(self.options.get(CONF_COUNTRY) or DEFAULT_COUNTRY)
+
+    @property
+    def live(self) -> bool:
+        return bool(self.options.get(CONF_LIVE, DEFAULT_LIVE))
+
+    @property
+    def daily_limit(self) -> int:
+        return max(1, min(int(self.options.get(CONF_DAILY_LIMIT) or DEFAULT_DAILY_LIMIT), MAX_DAILY_LIMIT))
+
+    @property
+    def repeat_months(self) -> int:
+        return int(self.options.get(CONF_REPEAT_MONTHS, DEFAULT_REPEAT_MONTHS) or 0)
+
+    def scope(self) -> list[Broker]:
+        return self.catalog.in_scope(
+            country=self.country,
+            eu=bool(self.options.get(CONF_REGION_EU, DEFAULT_REGION_EU)),
+            us=bool(self.options.get(CONF_REGION_US, DEFAULT_REGION_US)),
+            credit=bool(self.options.get(CONF_CREDIT, DEFAULT_CREDIT)),
+        )
+
+    def blocked(self, now: datetime | None = None) -> str | None:
+        """Why no letter may leave right now (None: it may)."""
+        if self.core_blocked:
+            return self.core_blocked
+        if not self.person.complete:
+            return "person_incomplete"
+        if self.paused_until and (now or dt_util.now()) < self.paused_until:
+            return "paused"
+        return None
+
+    # ------------------------------------------------------------ storage
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        self.records = {k: v for k, v in (data.get("records") or {}).items() if isinstance(v, dict)}
+        self.sent_log = list(data.get("sent_log") or [])
+        self.seen = list(data.get("seen") or [])
+        self.last_scan = data.get("last_scan")
+        if self.live:
+            self._forget_tests()
+
+    def _forget_tests(self) -> None:
+        """Records of test letters never reached a broker: in live mode they start again from the beginning."""
+        tests = [k for k, r in self.records.items() if r.get("test") and r.get("status") != ST_EXCLUDED]
+        for key in tests:
+            del self.records[key]
+        if tests:
+            self.sent_log = []
+            _LOGGER.info("Live mode: forgot %d test requests", len(tests))
+            self._save()
+
+    @callback
+    def _save(self) -> None:
+        self._store.async_delay_save(
+            lambda: {
+                "records": self.records,
+                "sent_log": self.sent_log,
+                "seen": self.seen,
+                "last_scan": self.last_scan,
+            },
+            2,
+        )
+        async_dispatcher_send(self.hass, signal(self.entry_id))
+
+    async def async_flush(self) -> None:
+        await self._store.async_save(
+            {"records": self.records, "sent_log": self.sent_log, "seen": self.seen, "last_scan": self.last_scan}
+        )
+
+    async def async_remove(self) -> None:
+        await self._store.async_remove()
+
+    # ------------------------------------------------------------ reading
+    def status(self, broker_id: str) -> str:
+        return str(self.records.get(broker_id, {}).get("status") or ST_NEW)
+
+    def _history(self, record: dict[str, Any], event: str, now: datetime, note: str = "") -> None:
+        entry = {"t": _iso(now), "ev": event}
+        if note:
+            entry["note"] = note[:200]
+        record["history"] = [*(record.get("history") or []), entry][-HISTORY_MAX:]
+
+    def sent_last_day(self, now: datetime) -> int:
+        since = now - timedelta(hours=24)
+        self.sent_log = [t for t in self.sent_log if (p := _parse(t)) and p > since]
+        return len(self.sent_log)
+
+    def counts(self) -> dict[str, int]:
+        counts = dict.fromkeys(STATUSES, 0)
+        for broker in self.scope():
+            counts[self.status(broker.id)] += 1
+        return counts
+
+    def summary(self, now: datetime | None = None) -> dict[str, Any]:
+        now = now or dt_util.now()
+        counts = self.counts()
+        return {
+            "counts": counts,
+            "in_scope": sum(counts.values()),
+            "open": sum(counts[s] for s in OPEN),
+            "todo": sum(counts[s] for s in TODO),
+            "done": counts[ST_DONE],
+            "queued": counts[ST_QUEUED] + counts[ST_REMIND],
+            "sent_today": self.sent_last_day(now),
+            "daily_limit": self.daily_limit,
+            "live": self.live,
+            "blocked": self.blocked(now),
+            "last_error": self.last_error,
+            "paused_until": _iso(self.paused_until),
+            "last_scan": self.last_scan,
+            "repeat_months": self.repeat_months,
+            "catalog": self.catalog.version,
+            "send_hours": list(SEND_HOURS),
+        }
+
+    def rows(self) -> list[dict[str, Any]]:
+        """The brokers in scope plus those with a record, for the panel."""
+        scope = {b.id for b in self.scope()}
+        ids = list(scope) + [k for k in self.records if k not in scope and self.catalog.get(k)]
+        out = []
+        for broker_id in ids:
+            broker = self.catalog.get(broker_id)
+            if broker is None:
+                continue
+            record = self.records.get(broker_id, {})
+            out.append(
+                {
+                    **broker.as_dict(),
+                    "in_scope": broker_id in scope,
+                    "status": str(record.get("status") or ST_NEW),
+                    "ref": record.get("ref"),
+                    "round": record.get("round", 0),
+                    "queued_at": record.get("queued_at"),
+                    "sent_at": record.get("sent_at"),
+                    "due_at": record.get("due_at"),
+                    "reminded_at": record.get("reminded_at"),
+                    "reminder_due": record.get("reminder_due"),
+                    "done_at": record.get("done_at"),
+                    "next_at": record.get("next_at"),
+                    "outcome": record.get("outcome"),
+                    "reply": record.get("reply"),
+                    "error": record.get("error"),
+                    "test": bool(record.get("test")),
+                    "history": record.get("history") or [],
+                }
+            )
+        return out
+
+    def todo_rows(self) -> list[dict[str, Any]]:
+        return [r for r in self.rows() if r["status"] in TODO]
+
+    # ------------------------------------------------------------ rounds
+    def start_round(self, now: datetime | None = None, *, broker_ids: list[str] | None = None) -> int:
+        """Queue every broker in scope that has no running request ("Aus!"). Settled ones only when due again."""
+        now = now or dt_util.now()
+        wanted = set(broker_ids) if broker_ids else None
+        queued = 0
+        for broker in self.scope():
+            if wanted is not None and broker.id not in wanted:
+                continue
+            record = self.records.get(broker.id)
+            status = str((record or {}).get("status") or ST_NEW)
+            if status == ST_DONE and not wanted:
+                next_at = _parse((record or {}).get("next_at"))
+                if next_at is None or next_at > now:
+                    continue
+            elif status not in (ST_NEW, ST_FAILED, ST_DONE):
+                continue
+            record = self.records.setdefault(broker.id, {})
+            record.pop("error", None)
+            record["attempts"] = 0
+            if broker.email:
+                record["status"] = ST_QUEUED
+                record["queued_at"] = _iso(now)
+                record["seq"] = queued  # the order of the scope within one round (Europe first)
+                self._history(record, "queued", now)
+                queued += 1
+            else:
+                record["status"] = ST_FORM
+                self._history(record, "form", now)
+        if queued or wanted is not None:
+            self._save()
+        return queued
+
+    # ------------------------------------------------------------ the clock
+    async def async_tick(self, now: datetime | None = None) -> str | None:
+        """Deadlines, repeats and at most one letter. Returns what was sent (broker id) or None."""
+        now = now or dt_util.now()
+        async with self._lock:
+            self._deadlines(now)
+            return await self._send_next(now)
+
+    def _deadlines(self, now: datetime) -> None:
+        changed = False
+        scope = {b.id for b in self.scope()}
+        for broker_id, record in self.records.items():
+            status = record.get("status")
+            if status == ST_SENT and (due := _parse(record.get("due_at"))) and now > due:
+                record["status"] = ST_REMIND
+                self._history(record, "deadline", now)
+                changed = True
+            elif status == ST_REMINDED and (due := _parse(record.get("reminder_due"))) and now > due:
+                record["status"] = ST_OVERDUE
+                self._history(record, "overdue", now)
+                self._fire("overdue", broker_id)
+                changed = True
+            elif (
+                status == ST_DONE
+                and self.repeat_months
+                and (nxt := _parse(record.get("next_at")))
+                and now >= nxt
+                and broker_id in scope
+            ):
+                record["status"] = ST_QUEUED
+                record["queued_at"] = _iso(now)
+                record["attempts"] = 0
+                self._history(record, "repeat", now)
+                changed = True
+        if changed:
+            self._save()
+
+    def _next(self) -> tuple[str, dict[str, Any]] | None:
+        """Reminders first (their deadline runs), then the queue in the order it was filled."""
+        reminders = [(k, r) for k, r in self.records.items() if r.get("status") == ST_REMIND]
+        if reminders:
+            return reminders[0]
+        queued = sorted(
+            ((k, r) for k, r in self.records.items() if r.get("status") == ST_QUEUED),
+            key=lambda kr: (str(kr[1].get("queued_at") or ""), int(kr[1].get("seq") or 0), kr[0]),
+        )
+        return queued[0] if queued else None
+
+    async def _send_next(self, now: datetime) -> str | None:
+        if self.blocked(now):
+            return None
+        if not SEND_HOURS[0] <= dt_util.as_local(now).hour < SEND_HOURS[1]:
+            return None
+        if self.sent_last_day(now) >= self.daily_limit:
+            return None
+        picked = self._next()
+        if picked is None:
+            return None
+        broker_id, record = picked
+        broker = self.catalog.get(broker_id)
+        if broker is None or not broker.email:
+            record["status"] = ST_FORM if broker else ST_FAILED
+            self._save()
+            return None
+        reminder = record.get("status") == ST_REMIND
+        if reminder:
+            letter = reminder_letter(broker, self.person, self.country, record["ref"], record.get("sent_at"))
+        else:
+            record["ref"] = new_ref()
+            letter = request_letter(broker, self.person, self.country, record["ref"])
+        try:
+            await self._deliver(letter)
+        except Exception as err:  # noqa: BLE001 - every failure is reported in the panel; the queue goes on later
+            record["attempts"] = int(record.get("attempts") or 0) + 1
+            self.last_error = str(err)[:300]
+            self.paused_until = now + PAUSE_AFTER_ERROR
+            if record["attempts"] >= MAX_ATTEMPTS:
+                record["status"] = ST_FAILED
+                record["error"] = self.last_error
+                self._history(record, "failed", now, self.last_error)
+                self._fire("failed", broker_id)
+            _LOGGER.warning("Drop It could not send to %s: %s", broker.name, err)
+            self._save()
+            return None
+        self.last_error = None
+        self.paused_until = None
+        self.sent_log.append(_iso(now) or "")
+        record["test"] = not self.live
+        record["attempts"] = 0
+        if reminder:
+            record["status"] = ST_REMINDED
+            record["reminded_at"] = _iso(now)
+            record["reminder_due"] = _iso(now + timedelta(days=REMINDER_DAYS))
+            self._history(record, "reminded", now, "test" if not self.live else "")
+        else:
+            record["status"] = ST_SENT
+            record["round"] = int(record.get("round") or 0) + 1
+            record["sent_at"] = _iso(now)
+            record["due_at"] = _iso(add_months(now, ANSWER_MONTHS))
+            for key in ("reminded_at", "reminder_due", "reply", "outcome", "done_at", "next_at"):
+                record.pop(key, None)
+            self._history(record, "sent", now, "test" if not self.live else "")
+        self._save()
+        if not reminder and not any(r.get("status") in (ST_QUEUED, ST_REMIND) for r in self.records.values()):
+            self._fire("round_done", None)
+        return broker_id
+
+    async def _deliver(self, letter: Letter) -> None:
+        if self.live:
+            await self.mail.async_send(to=[letter.to], subject=letter.subject, body=letter.body)
+            return
+        own = self.own_address
+        if not own:
+            raise RuntimeError("test mode needs the address of the Frieda account")
+        note = (
+            f"[Drop It – Testmodus] Dieser Brief ginge an {letter.to}. Er wurde nur an dich geschickt.\n"
+            f"[Drop It – test mode] This letter would go to {letter.to}. It was sent to you only.\n"
+            "----------------------------------------------------------------\n\n"
+        )
+        await self.mail.async_send(to=[own], subject=f"[TEST → {letter.to}] {letter.subject}", body=note + letter.body)
+
+    # ------------------------------------------------------------ replies
+    async def async_scan(self, now: datetime | None = None) -> int:
+        """Look for replies and bounces to running requests. Returns how many requests changed."""
+        now = now or dt_util.now()
+        waiting = {k: r for k, r in self.records.items() if r.get("status") in REPLY_STATUSES}
+        if not waiting:
+            self.last_scan = _iso(now)
+            return 0
+        oldest = min((_parse(r.get("sent_at")) or now) for r in waiting.values())
+        since = oldest - timedelta(days=1)
+        if (last := _parse(self.last_scan)) and last - timedelta(days=2) > since:
+            since = last - timedelta(days=2)
+        async with self._lock:
+            summaries = await self.mail.async_search("INBOX", since=since, limit=SCAN_LIMIT)
+            by_ref = {r.get("ref"): k for k, r in waiting.items() if r.get("ref")}
+            by_domain: dict[str, str] = {}
+            for key in waiting:
+                broker = self.catalog.get(key)
+                if broker and broker.domain:
+                    by_domain.setdefault(broker.domain, key)
+            mine = {self.own_address.lower(), *(e.lower() for e in self.person.emails)}
+            seen = set(self.seen)
+            changed = 0
+            for summary in summaries:
+                mid = str(summary.get("message_id") or f"{summary.get('mailbox')}:{summary.get('uid')}")
+                if mid in seen:
+                    continue
+                seen.add(mid)
+                self.seen.append(mid)
+                sender = str(((summary.get("from") or [{}])[0] or {}).get("email") or "").lower()
+                if not sender or sender in mine:
+                    continue
+                subject = str(summary.get("subject") or "")
+                local, _, domain = sender.partition("@")
+                if local in BOUNCE_SENDERS:
+                    changed += await self._bounce(summary, by_ref, now)
+                    continue
+                key = next((by_ref[r] for r in find_refs(subject) if r in by_ref), None)
+                if key is None:
+                    key = next((k for d, k in by_domain.items() if domain == d or domain.endswith("." + d)), None)
+                if key is None or self.records[key].get("status") not in REPLY_STATUSES:
+                    continue
+                record = self.records[key]
+                record["status"] = ST_ANSWERED
+                record["reply"] = {
+                    "from": sender,
+                    "subject": subject[:200],
+                    "date": summary.get("date"),
+                    "uid": summary.get("uid"),
+                    "mailbox": summary.get("mailbox") or "INBOX",
+                    "suspicious": bool(summary.get("suspicious")),
+                }
+                self._history(record, "answered", now)
+                self._fire("reply", key)
+                changed += 1
+            self.seen = self.seen[-SEEN_MAX:]
+            self.last_scan = _iso(now)
+            self._save()
+            return changed
+
+    async def _bounce(self, summary: dict[str, Any], by_ref: dict[str, str], now: datetime) -> int:
+        try:
+            message = await self.mail.async_get_message(
+                summary.get("mailbox") or "INBOX", summary["uid"], max_chars=20000
+            )
+        except Exception as err:  # noqa: BLE001 - a bounce that cannot be read is skipped
+            _LOGGER.debug("Could not read a bounce: %s", err)
+            return 0
+        text = f"{summary.get('subject') or ''}\n{message.get('body') or ''}"
+        changed = 0
+        for ref in find_refs(text):
+            key = by_ref.get(ref)
+            if key and self.records[key].get("status") in REPLY_STATUSES:
+                record = self.records[key]
+                record["status"] = ST_FAILED
+                record["error"] = "bounced"
+                self._history(record, "bounced", now)
+                self._fire("failed", key)
+                changed += 1
+        return changed
+
+    # ------------------------------------------------------------ the user's decisions
+    def mark(self, broker_id: str, action: str, outcome: str | None = None, now: datetime | None = None) -> str:
+        """done (with outcome), action, exclude, include, resend, reset. Returns the new status."""
+        now = now or dt_util.now()
+        broker = self.catalog.get(broker_id)
+        if broker is None:
+            raise CampaignError(f"Unknown broker: {broker_id}")
+        record = self.records.setdefault(broker_id, {})
+        if action == "done":
+            if outcome not in OUTCOMES:
+                raise CampaignError(f"Unknown outcome: {outcome}")
+            record["status"] = ST_DONE
+            record["outcome"] = outcome
+            record["done_at"] = _iso(now)
+            record["next_at"] = _iso(add_months(now, self.repeat_months)) if self.repeat_months else None
+            self._history(record, f"done:{outcome}", now)
+        elif action == "action":
+            record["status"] = ST_ACTION
+            self._history(record, "action", now)
+        elif action == "exclude":
+            record["status"] = ST_EXCLUDED
+            self._history(record, "excluded", now)
+        elif action in ("include", "reset"):
+            self.records.pop(broker_id, None)
+        elif action == "resend":
+            if not broker.email:
+                raise CampaignError("This broker only takes requests through its web form")
+            record["status"] = ST_QUEUED
+            record["queued_at"] = _iso(now)
+            record["attempts"] = 0
+            record.pop("error", None)
+            self._history(record, "queued", now)
+        else:
+            raise CampaignError(f"Unknown action: {action}")
+        self._save()
+        return self.status(broker_id)
+
+    def letter(self, broker_id: str, kind: str = "request") -> Letter:
+        """The letter as it is (or would be) sent, for the preview in the panel."""
+        broker = self.catalog.get(broker_id)
+        if broker is None:
+            raise CampaignError(f"Unknown broker: {broker_id}")
+        record = self.records.get(broker_id, {})
+        ref = str(record.get("ref") or "DI-XXXXXX")
+        if kind == "request":
+            return request_letter(broker, self.person, self.country, ref)
+        if kind == "reminder":
+            return reminder_letter(broker, self.person, self.country, ref, record.get("sent_at"))
+        if kind == "complaint":
+            lang = "de" if self.country in ("de", "at", "ch") else "en"
+            return complaint_draft(broker, self.person, ref, record, lang)
+        raise CampaignError(f"Unknown letter: {kind}")
+
+    def _fire(self, kind: str, broker_id: str | None) -> None:
+        broker = self.catalog.get(broker_id) if broker_id else None
+        self.hass.bus.async_fire(
+            EVENT,
+            {
+                "type": kind,
+                "entry_id": self.entry_id,
+                "broker_id": broker_id,
+                "broker": broker.name if broker else None,
+            },
+        )
+
+
+def listener(hass: HomeAssistant, entry_id: str, func: Callable[[], None]) -> Callable[[], None]:
+    from homeassistant.helpers.dispatcher import async_dispatcher_connect  # noqa: PLC0415
+
+    return async_dispatcher_connect(hass, signal(entry_id), func)

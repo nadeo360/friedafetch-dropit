@@ -1,0 +1,153 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Frieda Drop It",
+        "description": "Drop It sends GDPR erasure requests to data brokers in your name and keeps track of the deadlines. The letters go out through the mail account of a Frieda account. Test mode is on at first: every letter then goes to you only.",
+        "data": {
+          "account": "Frieda account"
+        }
+      },
+      "person": {
+        "title": "Who is it about?",
+        "description": "These details are in every letter so the companies can find your data. Give only what is needed. They stay in Home Assistant and are hidden in diagnostics.",
+        "data": {
+          "full_name": "First and last name",
+          "address": "Postal address",
+          "former_addresses": "Former addresses",
+          "emails": "Further e-mail addresses",
+          "country": "Country you live in"
+        },
+        "data_description": {
+          "address": "Street, postcode and town, one per line.",
+          "former_addresses": "Optional. Helps to find old records.",
+          "emails": "Optional, one per line. The address of the Frieda account is always included.",
+          "country": "Sets the language of the letters and which European companies are included."
+        }
+      }
+    },
+    "error": {
+      "required": "Please fill in.",
+      "too_long": "Too long (500 characters at most).",
+      "bad_email": "At least one entry is not an e-mail address."
+    },
+    "abort": {
+      "no_frieda": "Set up the Frieda integration (friedafetch) first.",
+      "already_configured": "Drop It is already set up for every Frieda account."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Frieda Drop It",
+        "menu_options": {
+          "person": "Personal details",
+          "scope": "Which companies",
+          "sending": "Sending and test mode"
+        }
+      },
+      "person": {
+        "title": "Personal details",
+        "description": "These details are in every letter.",
+        "data": {
+          "full_name": "First and last name",
+          "address": "Postal address",
+          "former_addresses": "Former addresses",
+          "emails": "Further e-mail addresses",
+          "country": "Country you live in"
+        },
+        "data_description": {
+          "address": "Street, postcode and town, one per line.",
+          "former_addresses": "Optional.",
+          "emails": "Optional, one per line.",
+          "country": "Sets the language of the letters."
+        }
+      },
+      "scope": {
+        "title": "Which companies",
+        "description": "The list comes from the datenanfragen.de database and the California data broker registry. Platforms where you may have an account (such as Google or Payback) are left out on purpose.",
+        "data": {
+          "region_eu": "European data brokers and ad-tech companies",
+          "region_us": "US data brokers (California registry)",
+          "credit_agencies": "Credit agencies (such as SCHUFA)",
+          "repeat_months": "Repeat after (months)"
+        },
+        "data_description": {
+          "region_us": "The GDPR applies to them as far as they process data of people in the EU. Not all of them answer.",
+          "credit_agencies": "They only get an access request, never an erasure request.",
+          "repeat_months": "Settled companies get another letter after this, as many buy data again. 0 = never."
+        }
+      },
+      "sending": {
+        "title": "Sending and test mode",
+        "description": "In test mode every letter goes to you, with the real recipient in the subject. Switch it off only when the letters are right. Then real requests go out in your name, and the test runs are forgotten.",
+        "data": {
+          "live": "Send real letters to the companies",
+          "live_confirm": "I have checked the letters and want them sent in my name",
+          "daily_limit": "Letters per day (at most)"
+        },
+        "data_description": {
+          "daily_limit": "Letters go out one at a time between 07:00 and 21:00. A few a day do not look like spam."
+        }
+      }
+    },
+    "error": {
+      "required": "Please fill in.",
+      "too_long": "Too long (500 characters at most).",
+      "bad_email": "At least one entry is not an e-mail address.",
+      "confirm_live": "Please confirm that real letters should go out."
+    }
+  },
+  "selector": {
+    "country": {
+      "options": {
+        "de": "Germany",
+        "at": "Austria",
+        "ch": "Switzerland",
+        "other": "Another country"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "open": {
+        "name": "Open requests"
+      },
+      "todo": {
+        "name": "To do"
+      },
+      "done": {
+        "name": "Settled"
+      },
+      "queued": {
+        "name": "Queue"
+      }
+    },
+    "button": {
+      "start_round": {
+        "name": "Drop it! – start a round"
+      }
+    },
+    "todo": {
+      "tasks": {
+        "name": "Tasks"
+      }
+    }
+  },
+  "services": {
+    "start_round": {
+      "name": "Start a round",
+      "description": "Queues every company without a running request. Settled ones come back only after the repeat period."
+    }
+  },
+  "issues": {
+    "frieda_unavailable": {
+      "title": "Frieda is missing",
+      "description": "Frieda Drop It needs the Frieda integration (friedafetch). Install or update it."
+    },
+    "frieda_too_old": {
+      "title": "Frieda is too old",
+      "description": "Drop It needs Frieda {needed} or later; {version} is installed."
+    }
+  }
+}

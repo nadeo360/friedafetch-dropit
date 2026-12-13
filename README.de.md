@@ -1,0 +1,138 @@
+<p align="center"><img src="assets/logo.png" alt="Frieda Drop It" width="520"></p>
+
+*[English](README.md) · Deutsch*
+
+# Frieda Drop It – Löschanträge an Datenhändler für Frieda
+
+**Drop It** schickt Datenhändlern, Adresshändlern und Werbedaten-Firmen in deinem Namen Anträge nach der DSGVO:
+Löschung (Art. 17), Widerspruch gegen Werbung und Profiling (Art. 21) und die Bitte, dich auf die interne
+Sperrliste zu setzen. Danach behält Drop It die Fristen im Blick, erinnert, erkennt Antworten und Rückläufer und
+legt dir einen fertigen Beschwerde-Entwurf hin, wenn eine Firma schweigt. Vom Umfang her erinnert das an Dienste wie
+Incogni, läuft aber vollständig in deinem Home Assistant.
+
+Drop It ist eine Erweiterung von [Frieda](https://github.com/nadeo360/friedafetch) und verschickt die Briefe über
+das iCloud-Mailkonto eines Frieda-Kontos. Ein zweites Passwort ist nicht nötig.
+
+> **Stand: lokale Testversion (0.1.0).** Noch nicht veröffentlicht. Zu Beginn ist der **Testmodus** an: Jeder Brief
+> geht dann nur an dich selbst, mit dem echten Empfänger im Betreff.
+
+## Was Drop It tut
+
+1. **Firmenliste.** Rund 850 Firmen aus zwei offenen Quellen:
+   - der Datenbank von [datenanfragen.de](https://github.com/datenanfragen/data) (CC0): europäische Adresshändler,
+     Werbedaten-Firmen und Auskunfteien mit ihrem Datenschutz-Kontakt;
+   - dem [kalifornischen Register der Datenhändler](https://cppa.ca.gov/data_broker_registry/) (amtliches
+     Verzeichnis): rund 530 US-Datenhändler mit Kontakt-Adresse.
+
+   Aufgenommen werden nur Firmen, die **ausschließlich** als Adresshandel, Werbedaten oder Auskunftei eingetragen
+   sind. Plattformen, bei denen du ein Konto haben könntest (Google, Payback, Vergleichsportale, Shops), fehlen mit
+   Absicht: Ein Löschantrag dort könnte dein Konto schließen.
+2. **Runde starten („Aus!“).** Alle Firmen deiner Auswahl kommen in eine Warteschlange. Drop It schickt einzeln
+   höchstens 20 Briefe pro Tag (einstellbar bis 50), nur zwischen 7 und 21 Uhr. So wirken die Briefe nicht wie
+   Spam.
+3. **Briefe.** Deutsch an deutschsprachige Firmen, sonst Englisch. Nicht-europäische Firmen werden auf Art. 3
+   Abs. 2 DSGVO hingewiesen. **Auskunfteien** (z. B. SCHUFA) bekommen nur ein Auskunftsersuchen (Art. 15) und sind
+   standardmäßig aus: Bei ihnen ist eine Löschung selten zulässig oder sinnvoll. Jeder Brief trägt ein Zeichen wie
+   `[DI-7K3QPX]` im Betreff.
+4. **Fristen.** Nach einem Monat ohne Antwort (Art. 12 Abs. 3 DSGVO) geht eine Erinnerung mit 14 Tagen Nachfrist
+   hinaus. Bleibt auch die ohne Antwort, steht ein Beschwerde-Entwurf für die Aufsichtsbehörde bereit. Den schickst
+   du selbst ab, Drop It versendet nie Beschwerden.
+5. **Antworten.** Alle 30 Minuten sieht Drop It im Posteingang nach: Antworten erkennt es am Zeichen im Betreff oder
+   an der Domain der Firma, Rückläufer am Zeichen im zurückgekommenen Brief. Gelesen werden nur Absender und
+   Betreff; den Inhalt öffnet Drop It nur bei Rückläufern, um das Zeichen zu finden.
+6. **Wiederholen.** Viele Händler kaufen Daten nach. Erledigte Firmen bekommen nach 6 Monaten (einstellbar, 0 = nie)
+   automatisch einen neuen Brief.
+
+## Voraussetzungen
+
+- Home Assistant 2026.10 oder neuer
+- [Frieda](https://github.com/nadeo360/friedafetch) 2.0.4 oder neuer mit eingeschalteter E-Mail. Ist das
+  Frieda-Konto schreibgeschützt, verschickt Drop It nichts.
+
+## Installation (lokal, zum Testen)
+
+Kopiere `custom_components/friedafetch_dropit` nach `/config/custom_components/` und starte Home Assistant neu.
+Dann unter **Einstellungen → Geräte & Dienste → Integration hinzufügen → Frieda Drop It** das Frieda-Konto wählen
+und deine Angaben eintragen.
+
+## Einrichtung und Optionen
+
+| Bereich | Einstellung | Standard |
+|---|---|---|
+| Persönliche Angaben | Name, Anschrift, frühere Anschriften, weitere E-Mail-Adressen, Land | – |
+| Welche Firmen | Europa, USA, Auskunfteien, Wiederholen nach … Monaten | an, an, aus, 6 |
+| Versand und Testmodus | Echte Briefe senden (nur mit Bestätigung), Briefe pro Tag | aus, 20 |
+
+Gib nur an, was die Firmen zum Finden deiner Daten brauchen. Ein Geburtsdatum fragt Drop It bewusst nicht ab: Fragt
+eine Firma nach, entscheidest du im Einzelfall.
+
+**Testmodus.** Solange er an ist, geht jeder Brief an die Adresse des Frieda-Kontos, mit dem Hinweis
+`[TEST → empfaenger@firma]` im Betreff. Schalte ihn erst aus, wenn die Briefe stimmen; dafür musst du ein Häkchen
+setzen. Beim Umschalten vergisst Drop It alle Testläufe, damit nichts als gesendet gilt, was nie eine Firma erreicht
+hat.
+
+## Panel
+
+In der Seitenleiste erscheint **Drop It** (nur für Admins), gebaut mit der Frieda-Design-Bibliothek:
+
+- **Übersicht:** Stand als Ring-Diagramm, Kennzahlen, Schaltfläche *Aus! – Runde starten*, *Nach Antworten suchen*
+  und die nächsten Fristen.
+- **Firmen:** alle Firmen mit Suche, Filter nach Stand und Region und aufklappbaren Zeilen mit Verlauf. Dort siehst
+  du jeden Brief als Vorschau, hältst das Ergebnis fest (*Daten gelöscht*, *Keine Daten*, *Abgelehnt*), schickst
+  erneut, setzt zurück oder schließt eine Firma aus.
+- **Aufgaben:** was Drop It nicht allein kann: Antworten prüfen, Webformulare, Identitätsnachweise, Beschwerden.
+
+## Entitäten und Ereignisse
+
+| Entität | Bedeutung |
+|---|---|
+| `sensor.drop_it_…_offene_antrage` | Gesendete Anträge, die auf Antwort warten |
+| `sensor.drop_it_…_zu_erledigen` | Antworten, Formulare, Rückläufer, Beschwerden |
+| `sensor.drop_it_…_erledigt` | Abgeschlossene Anträge |
+| `sensor.drop_it_…_warteschlange` | Briefe, die noch hinausgehen |
+| `button.drop_it_…_aus_runde_starten` | Startet eine Runde |
+| `todo.drop_it_…_aufgaben` | Aufgaben; Abhaken schließt den Antrag ab („von Hand erledigt“) |
+
+Aktion `friedafetch_dropit.start_round` (nur Admins). Ereignis `friedafetch_dropit_event` mit `type` =
+`reply`, `overdue`, `failed` oder `round_done` und dem Namen der Firma, für eigene Automationen. Persönliche Daten
+stehen nie im Ereignis.
+
+## Grenzen
+
+- Für US-Firmen gilt die DSGVO nur, soweit sie Daten von Menschen in der EU verarbeiten. Nicht alle antworten.
+  Die US-Gesetze (CCPA, Kaliforniens Lösch-Portal DROP) gelten nur für Einwohner Kaliforniens.
+- Firmen, die nur Webformulare annehmen oder einen Ausweis verlangen, landen als Aufgabe bei dir.
+- Ob eine Antwort „gelöscht“ oder „abgelehnt“ bedeutet, entscheidest du. Drop It wertet Antworten nicht aus.
+- Drop It ist keine Rechtsberatung.
+
+## Sicherheit und Datenschutz
+
+Siehe [SECURITY.md](SECURITY.md). Kurz: Deine Angaben bleiben in Home Assistant und sind in Diagnosedaten
+ausgeblendet. Briefe gehen nur an Adressen aus der mitgelieferten Firmenliste, nie an Adressen aus eingehenden Mails.
+Alle Panel-Befehle und die Aktion sind nur für Admins.
+
+## Entwicklung
+
+```bash
+ln -s ~/ha-icloud-mcp/custom_components/friedafetch custom_components/friedafetch   # Frieda für die Tests
+~/ha-icloud-mcp/.venv314/bin/python -m pytest -q
+~/ha-icloud-mcp/.venv314/bin/ruff check custom_components tests scripts
+python3 scripts/build_catalog.py --fetch       # Firmenliste neu erzeugen
+python scripts/build_icons.py                  # Icons und Logos aus den SVGs (resvg-py, pillow)
+```
+
+Architektur: [docs/architecture.de.md](docs/architecture.de.md).
+
+## Hinweis zum Einsatz von KI
+
+Dieses Projekt wurde mit Unterstützung von KI-Werkzeugen (Claude) entwickelt. Code, Texte und Briefe wurden
+geprüft, bevor sie aufgenommen wurden.
+
+## Rechtliche Hinweise
+
+Siehe [NOTICE.md](NOTICE.md): Herkunft und Lizenzen der Firmenliste, Haftung, Marken.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE). Die Firmenliste enthält Daten unter CC0-1.0 (datenanfragen.de) und amtliche Daten des
+Staates Kalifornien.

@@ -1,0 +1,52 @@
+[project]
+name = "friedafetch-dropit"
+version = "0.1.0"
+description = "Frieda Drop It – GDPR erasure requests to data brokers on top of Frieda"
+requires-python = ">=3.13"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+norecursedirs = [".venv", ".venv314", "custom_components/friedafetch"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120
+extend-exclude = [".venv", ".venv314", "custom_components/friedafetch"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W", "S"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+# Frieda (custom_components.friedafetch) is linked in for tests only; classify it the same way everywhere.
+known-first-party = ["custom_components"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", ".venv314", "custom_components/friedafetch"]
+skips = ["B101"]
+
+[tool.basedpyright]
+# type check of the integration (CI): pyright's standard rules
+include = ["custom_components/friedafetch_dropit"]
+extraPaths = ["."]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
+reportMissingModuleSource = false
+# Home Assistant re-exports its helpers (websocket_api, http) without __all__; importing them from there is its own convention
+reportPrivateImportUsage = false
+# entities override Home Assistant's cached properties with @property (as Home Assistant's own integrations do)
+reportIncompatibleVariableOverride = false
+reportIncompatibleMethodOverride = false
+
+# scripts/coverage_gate.py: floors for lines and branches (CI fails below them)
+[tool.coverage_gate]
+total = 85
+[tool.coverage_gate.files]
+"campaign.py" = 90
+"letters.py" = 95

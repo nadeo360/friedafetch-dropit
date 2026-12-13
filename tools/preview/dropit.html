@@ -1,0 +1,58 @@
+<!doctype html><html lang="de"><head><title>Drop It – Vorschau</title><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>
+  :root { --primary-color:#D97757; --accent-color:#D97757; --primary-text-color:#141413; --secondary-text-color:#73726C; --primary-background-color:#FAF9F5; --secondary-background-color:#F0EEE6; --card-background-color:#FFFFFF; --divider-color:rgba(20,20,19,.07); --error-color:#C15F3C; --warning-color:#D4A27F; --success-color:#788C5D; --info-color:#4A7FA8; --text-primary-color:#FFFFFF; --app-header-background-color:#FAF9F5; --app-header-text-color:#141413; --ha-card-border-radius:22px; --ha-card-box-shadow:0 1px 2px rgba(20,20,19,.04),0 6px 20px rgba(20,20,19,.05); --ha-card-border-width:0px; }
+  :root.dark { --primary-text-color:#E8E6DE; --secondary-text-color:#A3A199; --primary-background-color:#1F1E1C; --secondary-background-color:#2A2926; --card-background-color:#262624; --divider-color:rgba(255,255,255,.08); --app-header-background-color:#1F1E1C; --app-header-text-color:#E8E6DE; }
+  body { margin:0; font-family: Roboto, "Helvetica Neue", Arial, sans-serif; background: var(--primary-background-color); }
+</style></head><body>
+<script>window.__errs=[];window.addEventListener("error",e=>{window.__errs.push(String(e.message))});window.addEventListener("unhandledrejection",e=>{window.__errs.push(String(e.reason&&e.reason.stack||e.reason))});</script>
+<script type="module">
+import * as mdi from "https://cdn.jsdelivr.net/npm/@mdi/js@7.4.47/+esm";
+const q = new URLSearchParams(location.search);
+if (q.get("dark")) document.documentElement.classList.add("dark");
+window.__missing = [];
+customElements.define("ha-icon", class extends HTMLElement {
+  static get observedAttributes() { return ["icon"]; }
+  connectedCallback() { this.draw(); }
+  attributeChangedCallback() { this.draw(); }
+  draw() {
+    const name = (this.getAttribute("icon") || "").replace("mdi:", "");
+    const key = "mdi" + name.split("-").map((p) => p[0].toUpperCase() + p.slice(1)).join("");
+    const path = mdi[key];
+    if (!path) window.__missing.push(name);
+    this.style.cssText += "display:inline-flex;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px)";
+    this.innerHTML = `<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="${path || ""}"/></svg>`;
+  }
+});
+customElements.define("ha-menu-button", class extends HTMLElement {});
+let rows = await (await fetch("rows.json")).json();
+if (q.get("empty")) rows = rows.map((r) => ({ ...r, status: r.email ? "new" : "new", history: [], ref: null, reply: null, sent_at: null }));
+const live = !!q.get("live");
+const summary = () => {
+  const counts = {};
+  for (const s of ["new","queued","sent","remind","reminded","overdue","answered","action","form","failed","done","excluded"]) counts[s] = rows.filter((r) => r.status === s).length;
+  return { counts, in_scope: rows.length, open: counts.sent + counts.remind + counts.reminded, todo: counts.answered + counts.overdue + counts.action + counts.form + counts.failed,
+    done: counts.done, queued: counts.queued + counts.remind, sent_today: q.get("empty") ? 0 : 14, daily_limit: 20, live, blocked: null, last_error: null, paused_until: null,
+    last_scan: new Date(Date.now() - 600000).toISOString(), repeat_months: 6, catalog: "2026.12.13", send_hours: [7, 21] };
+};
+const letter = (id, kind) => {
+  const r = rows.find((x) => x.id === id);
+  return { to: kind === "complaint" ? "" : r.email, subject: `Antrag auf Löschung und Widerspruch nach Art. 17 und 21 DSGVO [${r.ref || "DI-XXXXXX"}]`, language: "de",
+    body: "Sehr geehrte Damen und Herren,\n\nhiermit beantrage ich die unverzügliche Löschung sämtlicher mich betreffender personenbezogener Daten gemäß Art. 17 Abs. 1 DSGVO. …\n\nZur Identifikation:\nName: Erika Mustermann\nAnschrift:\n  Heidestraße 17\n  51147 Köln\nE-Mail-Adressen: erika@example.org\n\nMit freundlichen Grüßen\nErika Mustermann" };
+};
+const userData = {};
+if (q.get("tab")) userData["friedafetch-dropit"] = { v: 1, order: [], hidden: [], widths: {}, cols: {}, opts: { tabs: { current: q.get("tab") } } };
+const el = document.createElement("friedafetch-dropit-panel");
+document.body.appendChild(el);
+el.narrow = innerWidth < 870;
+el.hass = { language: "de", locale: { language: q.get("lang") || "de" }, states: {}, callWS: async (m) => {
+  if (m.type === "frontend/get_user_data") return { value: userData[m.key] ?? null };
+  if (m.type === "frontend/set_user_data") { userData[m.key] = structuredClone(m.value); return null; }
+  if (m.type === "friedafetch_dropit/state") return { version: "dev", entries: [{ entry_id: "e1", title: "Drop It (privat)", label: "privat" }], entry_id: "e1", own_address: "erika@example.org", summary: summary(), rows: structuredClone(rows) };
+  if (m.type === "friedafetch_dropit/letter") return letter(m.broker, m.kind);
+  if (m.type === "friedafetch_dropit/round") { let n = 0; rows.forEach((r) => { if (r.status === "new" && r.email) { r.status = "queued"; n++; } }); return { queued: n }; }
+  if (m.type === "friedafetch_dropit/scan") return { changed: 0 };
+  if (m.type === "friedafetch_dropit/mark") { const r = rows.find((x) => x.id === m.broker); r.status = m.action === "done" ? "done" : m.action === "exclude" ? "excluded" : m.action === "resend" ? "queued" : m.action === "action" ? "action" : "new"; if (m.outcome) r.outcome = m.outcome; return { status: r.status }; }
+  throw { code: "unknown_command", message: m.type };
+} };
+await import(`./dropit/panel.js?v=${Date.now()}`);
+</script></body></html>

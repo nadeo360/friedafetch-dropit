@@ -1,0 +1,163 @@
+"""The sidebar panel "Drop It" and its websocket commands (admins only)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from homeassistant.components import frontend, panel_custom, websocket_api
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+
+from custom_components.friedafetch.schema import vol
+
+from .campaign import CampaignError
+from .const import DOMAIN, OUTCOMES
+
+PANEL_URL_PATH = "frieda-drop-it"
+WEBCOMPONENT = "friedafetch-dropit-panel"
+STATIC_URL = f"/{DOMAIN}_static"
+DATA_FRONTEND = f"{DOMAIN}_frontend"
+DATA_VERSION = f"{DOMAIN}_version"
+ACTIONS = ("done", "action", "exclude", "include", "resend", "reset")
+LETTERS = ("request", "reminder", "complaint")
+
+
+async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
+    """Register static files, the sidebar panel and the websocket commands (once)."""
+    hass.data[DATA_VERSION] = version
+    if hass.data.get(DATA_FRONTEND):
+        return
+    hass.data[DATA_FRONTEND] = True
+    static_dir = Path(__file__).parent / "frontend"
+    await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(static_dir), cache_headers=False)])
+    for command in (ws_state, ws_round, ws_mark, ws_letter, ws_scan):
+        websocket_api.async_register_command(hass, command)
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL_PATH,
+        webcomponent_name=WEBCOMPONENT,
+        sidebar_title="Drop It",
+        sidebar_icon="mdi:paw",
+        module_url=f"{STATIC_URL}/panel.js?v={version}",
+        embed_iframe=False,
+        require_admin=True,
+    )
+
+
+@callback
+def async_remove_frontend(hass: HomeAssistant) -> None:
+    if not hass.data.get(DATA_FRONTEND):
+        return
+    hass.data[DATA_FRONTEND] = False
+    frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+
+
+def _entry(hass: HomeAssistant, entry_id: str | None) -> ConfigEntry:
+    entries = list(hass.config_entries.async_loaded_entries(DOMAIN))
+    if not entries:
+        raise CampaignError("Frieda Drop It is not set up")
+    return next((e for e in entries if e.entry_id == entry_id), entries[0]) if entry_id else entries[0]
+
+
+def _ws_errors(func):
+    async def wrapper(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+        try:
+            await func(hass, connection, msg)
+        except CampaignError as err:
+            connection.send_error(msg["id"], "dropit_error", str(err))
+
+    wrapper.__name__ = func.__name__
+    wrapper.__doc__ = func.__doc__
+    return wrapper
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/state", vol.Optional("entry_id"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Summary and all brokers with their requests (the panel filters and pages them itself)."""
+    entry = _entry(hass, msg.get("entry_id"))
+    campaign = entry.runtime_data.campaign
+    entries = [
+        {"entry_id": e.entry_id, "title": e.title, "label": e.runtime_data.label}
+        for e in hass.config_entries.async_loaded_entries(DOMAIN)
+    ]
+    connection.send_result(
+        msg["id"],
+        {
+            "version": hass.data.get(DATA_VERSION),
+            "entries": entries,
+            "entry_id": entry.entry_id,
+            "own_address": campaign.own_address,
+            "summary": campaign.summary(),
+            "rows": campaign.rows(),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/round", vol.Optional("entry_id"): str, vol.Optional("brokers"): [str]}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_round(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """ "Aus!": queue a round (or the given brokers)."""
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    queued = campaign.start_round(broker_ids=msg.get("brokers"))
+    connection.send_result(msg["id"], {"queued": queued})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/mark",
+        vol.Optional("entry_id"): str,
+        vol.Required("broker"): str,
+        vol.Required("action"): vol.In(ACTIONS),
+        vol.Optional("outcome"): vol.In(OUTCOMES),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_mark(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    status = campaign.mark(msg["broker"], msg["action"], msg.get("outcome"))
+    connection.send_result(msg["id"], {"status": status})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/letter",
+        vol.Optional("entry_id"): str,
+        vol.Required("broker"): str,
+        vol.Optional("kind", default="request"): vol.In(LETTERS),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_letter(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The letter as it is (or would be) sent; a complaint is only ever a draft."""
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    letter = campaign.letter(msg["broker"], msg["kind"])
+    connection.send_result(
+        msg["id"], {"to": letter.to, "subject": letter.subject, "body": letter.body, "language": letter.language}
+    )
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/scan", vol.Optional("entry_id"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_scan(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Look for replies now."""
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    try:
+        changed = await campaign.async_scan()
+    except Exception as err:  # noqa: BLE001 - shown to the user as is
+        raise CampaignError(f"Could not look for replies: {err}") from err
+    connection.send_result(msg["id"], {"changed": changed})

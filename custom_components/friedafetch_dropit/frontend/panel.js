@@ -1,0 +1,554 @@
+/* Frieda Drop It – where the requests to the data brokers stand (no build step, no dependencies). */
+
+const ICON_URL = new URL("icon.svg", import.meta.url).href;
+const VERSION_QUERY = new URL(import.meta.url).search;
+const { I18N } = await import(`./i18n.js${VERSION_QUERY}`);
+
+// Frieda's design library, served by Frieda itself, so every Frieda panel looks and behaves the same.
+const UI_API = 5;
+let W = null;
+try {
+  W = await import(`/friedafetch_static/ui.js${VERSION_QUERY}`);
+  if ((W.UI_API ?? 0) < UI_API) W = null;
+} catch (err) {
+  W = null; // Frieda too old or not loaded: the panel shows a hint instead
+}
+const plain = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const { esc, fmt, fmtDate, fmtDateTime, fmtNum, ico } = W || { esc: plain, fmt: String, fmtDate: String, fmtDateTime: String, fmtNum: String, ico: () => "" };
+
+const REFRESH_MS = 30000;
+const OPEN = ["sent", "remind", "reminded"];
+const TODO = ["answered", "overdue", "action", "form", "failed"];
+const STATUS_ICON = {
+  new: "circle-outline",
+  queued: "tray-full",
+  sent: "email-fast-outline",
+  remind: "bell-ring-outline",
+  reminded: "bell-check-outline",
+  overdue: "alert-octagon-outline",
+  answered: "email-open-outline",
+  action: "account-alert-outline",
+  form: "form-select",
+  failed: "email-off-outline",
+  done: "check-decagram-outline",
+  excluded: "cancel",
+};
+const STATUS_TONE = {
+  queued: "info",
+  sent: "info",
+  remind: "warn",
+  reminded: "warn",
+  overdue: "err",
+  answered: "ok",
+  action: "warn",
+  form: "warn",
+  failed: "err",
+  done: "ok",
+};
+const SEGMENTS = {
+  all: () => true,
+  open: (r) => OPEN.includes(r.status) || r.status === "queued",
+  todo: (r) => TODO.includes(r.status),
+  done: (r) => r.status === "done",
+  new: (r) => r.status === "new",
+};
+
+const STYLE = `
+  .content { max-width: 1100px; }
+  .hero { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .hero .grow { flex: 1; }
+  .hero p { margin: 0; }
+  .note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; margin: 0 0 12px; font-size: 14px; }
+  .note ha-icon { --mdc-icon-size: 20px; flex: none; margin-top: 1px; }
+  .note.test { background: color-mix(in srgb, var(--info-color, #039be5) 12%, transparent); color: var(--frieda-text-info); }
+  .note.warn { background: color-mix(in srgb, var(--warning-color, #ffa600) 14%, transparent); color: var(--frieda-text-warn); }
+  .st { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 13px; }
+  .st ha-icon { --mdc-icon-size: 16px; }
+  .st.t-ok { color: var(--frieda-text-ok); }
+  .st.t-warn { color: var(--frieda-text-warn); }
+  .st.t-err { color: var(--frieda-text-err); }
+  .st.t-info { color: var(--frieda-text-info); }
+  .st.t-muted { color: var(--secondary-text-color); }
+  .mode { font-size: 12px; padding: 2px 10px; border-radius: 10px; margin-right: 8px; }
+  .mode.test { background: color-mix(in srgb, var(--info-color, #039be5) 16%, transparent); color: var(--frieda-text-info); }
+  .mode.live { background: color-mix(in srgb, var(--success-color, #43a047) 16%, transparent); color: var(--frieda-text-ok); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; margin: 0 0 10px; }
+  .facts dt { color: var(--secondary-text-color); }
+  .facts dd { margin: 0; overflow-wrap: anywhere; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .acts button, .acts a.btn { font-size: 13px; }
+  .acts ha-icon, .hero ha-icon, .modal-actions ha-icon { --mdc-icon-size: 18px; }
+  a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border-radius: 6px; text-decoration: none; }
+  a.btn.secondary { color: var(--primary-color); border: 1px solid var(--primary-color); }
+  .acts details.menu { align-self: center; position: relative; }
+  .acts details.menu .menu-list { left: 0; right: auto; }
+  .hist { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
+  .hist li { display: flex; gap: 10px; padding: 2px 0; }
+  .hist .when { color: var(--secondary-text-color); min-width: 92px; }
+  .tasks { list-style: none; padding: 0; margin: 0; }
+  .tasks li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--divider-color); }
+  .tasks li:first-child { border-top: none; }
+  .tasks li > .st { flex: none; width: 130px; padding-top: 2px; }
+  .tasks .tmain { flex: 1; min-width: 0; }
+  @media (max-width: 600px) { .tasks li { flex-direction: column; gap: 4px; } .tasks li > .st { width: auto; } }
+  .tasks .tmain strong { font-weight: 500; }
+  .tasks .tmain p { margin: 2px 0 0; font-size: 13px; color: var(--secondary-text-color); }
+  .upcoming { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+  .upcoming li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--divider-color); }
+  .upcoming li:first-child { border-top: none; }
+  .upcoming .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .upcoming .when { color: var(--secondary-text-color); font-size: 13px; white-space: nowrap; }
+  .modal.letter { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+  .modal.letter pre { white-space: pre-wrap; font: 13px/1.5 var(--ha-font-family-body, inherit); background: var(--secondary-background-color); padding: 12px; border-radius: 8px; overflow: auto; margin: 8px 0 0; flex: 1; }
+  .modal.letter .meta { font-size: 13px; display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; }
+  .modal.letter .meta dt { color: var(--secondary-text-color); }
+  .modal.letter .meta dd { margin: 0; overflow-wrap: anywhere; }
+  .donutrow { display: flex; gap: 16px; align-items: center; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+`;
+
+class DropItPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._s = { loaded: false, data: null, error: null, busy: false, open: null, letter: null, confirm: null };
+    this._f = { q: "", seg: "all", region: "" };
+    this._pages = {};
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._start();
+  }
+
+  get t() {
+    const lang = (this._hass?.locale?.language || this._hass?.language || "en").slice(0, 2);
+    return I18N[lang] || I18N.en;
+  }
+
+  connectedCallback() {
+    // Home Assistant may create this element and set hass/narrow before the module has finished loading (it awaits
+    // its texts and Frieda UI). Those values then sit on the element as plain properties and hide the setters, so
+    // the panel would never start. Hand them to the setters now.
+    for (const prop of ["narrow", "hass"]) {
+      if (Object.prototype.hasOwnProperty.call(this, prop)) {
+        const value = this[prop];
+        delete this[prop];
+        this[prop] = value;
+      }
+    }
+    this._onDocClick = (ev) => {
+      const menu = this.shadowRoot.querySelector("details.menu[open]");
+      if (menu && !ev.composedPath().includes(menu)) menu.removeAttribute("open");
+    };
+    document.addEventListener("click", this._onDocClick);
+    this._onVisible = () => {
+      if (document.visibilityState === "visible" && this._hass) this._load();
+    };
+    document.addEventListener("visibilitychange", this._onVisible);
+    if (this._hass && !this._timer) this._start();
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    this._timer = null;
+    document.removeEventListener("click", this._onDocClick);
+    document.removeEventListener("visibilitychange", this._onVisible);
+  }
+
+  set narrow(value) {
+    this._narrow = value;
+  }
+
+  get narrow() {
+    return this._narrow;
+  }
+
+  async _start() {
+    if (this._starting) return;
+    this._starting = true;
+    try {
+      await this._boot();
+    } finally {
+      this._starting = false;
+    }
+  }
+
+  async _boot() {
+    if (!W) {
+      this.shadowRoot.innerHTML = `<p style="padding:16px">${plain(this.t.noFrieda)}</p>`;
+      return;
+    }
+    if (!this._layout) {
+      this._layout = new W.Layout("friedafetch-dropit", [], {});
+      try {
+        await this._layout.load(this._hass);
+      } catch (err) {
+        /* default layout */
+      }
+    }
+    clearInterval(this._timer);
+    this._timer = setInterval(() => this._load(), REFRESH_MS);
+    await this._load();
+  }
+
+  _ws(msg) {
+    const entry = this._s.data?.entry_id;
+    return this._hass.callWS(entry ? { entry_id: entry, ...msg } : msg);
+  }
+
+  async _load() {
+    try {
+      this._s.data = await this._ws({ type: "friedafetch_dropit/state" });
+      this._s.error = null;
+    } catch (err) {
+      this._s.error = err?.message || String(err);
+    }
+    this._s.loaded = true;
+    this._render();
+  }
+
+  async _do(msg, done) {
+    this._s.busy = true;
+    this._render();
+    try {
+      const res = await this._ws(msg);
+      if (done) done(res);
+      await this._load();
+    } catch (err) {
+      this._s.error = err?.message || String(err);
+    }
+    this._s.busy = false;
+    this._render();
+  }
+
+  _row(id) {
+    return (this._s.data?.rows || []).find((r) => r.id === id);
+  }
+
+  // ---------------------------------------------------------------- pieces
+  _status(r) {
+    const t = this.t;
+    const tone = STATUS_TONE[r.status] || "muted";
+    return `<span class="st t-${tone}">${ico(STATUS_ICON[r.status] || "circle-outline")}${esc(t[`st_${r.status}`] || r.status)}</span>`;
+  }
+
+  _date(r) {
+    const t = this.t;
+    switch (r.status) {
+      case "sent":
+        return fmt(t.dueOn, fmtDate(r.due_at));
+      case "reminded":
+        return fmt(t.reminderDue, fmtDate(r.reminder_due));
+      case "answered":
+        return fmtDate(r.reply?.date);
+      case "done":
+        return fmtDate(r.done_at);
+      case "queued":
+        return fmtDate(r.queued_at);
+      default:
+        return r.sent_at ? fmtDate(r.sent_at) : "–";
+    }
+  }
+
+  _notes() {
+    const t = this.t;
+    const s = this._s.data.summary;
+    const out = [];
+    if (!s.live) out.push(`<div class="note test">${ico("flask-outline")}<span>${esc(fmt(t.testHint, this._s.data.own_address || "–"))}</span></div>`);
+    if (s.blocked) {
+      const text = s.blocked === "paused" ? fmt(t.blocked_paused, fmtDateTime(s.paused_until)) : t[`blocked_${s.blocked}`] || s.blocked;
+      out.push(`<div class="note warn" data-announce>${ico("alert-outline")}<span>${esc(text)}${s.last_error && s.blocked === "paused" ? ` (${esc(s.last_error)})` : ""}</span></div>`);
+    }
+    return out.join("");
+  }
+
+  _overview() {
+    const t = this.t;
+    const d = this._s.data;
+    const s = d.summary;
+    const c = s.counts;
+    const parts = [
+      { value: s.open, color: "var(--info-color, #039be5)", label: t.kOpen },
+      { value: s.todo, color: "var(--warning-color, #ffa600)", label: t.kTodo },
+      { value: s.done, color: "var(--success-color, #43a047)", label: t.kDone },
+      { value: s.queued, color: "color-mix(in srgb, var(--primary-color) 45%, transparent)", label: t.kQueued },
+      { value: c.new, color: "var(--divider-color, #ccc)", label: t.st_new },
+    ];
+    const stat = (k, v, sub = "") => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(fmtNum(v))}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div>`;
+    const legend = parts.map((p) => `<span><i style="background:${p.color}"></i>${esc(p.label)} ${esc(fmtNum(p.value))}</span>`).join("");
+    const upcoming = (d.rows || [])
+      .filter((r) => r.status === "sent" || r.status === "reminded")
+      .map((r) => ({ r, at: r.status === "sent" ? r.due_at : r.reminder_due }))
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+      .slice(0, 6);
+    const next = upcoming.length
+      ? `<ul class="upcoming">${upcoming.map(({ r, at }) => `<li>${this._status(r)}<span class="grow">${esc(r.name)}</span><span class="when">${esc(fmtDate(at))}</span></li>`).join("")}</ul>`
+      : `<p class="muted">${esc(t.nextEmpty)}</p>`;
+    return `
+      <section class="widget w-full"><div class="card">
+        <div class="chead"><h2>${esc(t.status)}</h2><span class="muted">${esc(fmt(t.inScope, fmtNum(s.in_scope)))}</span></div>
+        <div class="donutrow">${W.donut(parts, { size: 88, center: fmtNum(s.in_scope) })}<div class="legend">${legend}</div></div>
+        <div class="stats" style="margin-top:14px">${stat(t.kOpen, s.open)}${stat(t.kTodo, s.todo)}${stat(t.kDone, s.done)}${stat(t.kToday, s.sent_today, `/ ${s.daily_limit}`)}</div>
+      </div></section>
+      <section class="widget w-half"><div class="card">
+        <div class="chead"><h2>${esc(t.startRound)}</h2></div>
+        <p class="muted" style="margin:0 0 12px">${esc(fmt(t.startRoundHint, s.daily_limit, s.send_hours[0], s.send_hours[1]))}</p>
+        <div class="acts"><button class="ib" data-action="round" ${this._s.busy ? "disabled" : ""}>${ico("paw")}${esc(t.startRound)}</button>
+          <button class="secondary ib" data-action="scan" ${this._s.busy ? "disabled" : ""}>${ico("email-search-outline")}${esc(t.scanNow)}</button></div>
+        <p class="muted" style="margin:10px 0 0;font-size:12px">${esc(fmt(t.lastScan, s.last_scan ? fmtDateTime(s.last_scan) : "–"))} · ${esc(fmt(t.catalog, s.catalog))}</p>
+      </div></section>
+      <section class="widget w-half"><div class="card"><div class="chead"><h2>${esc(t.next)}</h2></div>${next}</div></section>`;
+  }
+
+  _brokers() {
+    const t = this.t;
+    const rows = this._s.data.rows || [];
+    const f = this._f;
+    const q = f.q.trim().toLowerCase();
+    const segCount = (k) => rows.filter((r) => SEGMENTS[k](r) && (!f.region || r.region === f.region)).length;
+    const seg = (k, icon, label) =>
+      `<button class="seg ${f.seg === k ? "on" : ""}" data-action="seg" data-v="${k}" aria-pressed="${f.seg === k}">${ico(icon)}${esc(label)}<span class="n">${segCount(k)}</span></button>`;
+    const opt = (v, l) => `<option value="${v}" ${f.region === v ? "selected" : ""}>${esc(l)}</option>`;
+    const visible = rows.filter((r) => SEGMENTS[f.seg](r) && (!f.region || r.region === f.region));
+    const body = visible
+      .map((r) => {
+        const hay = `${r.name} ${r.email} ${r.web}`.toLowerCase();
+        const nomatch = q && !hay.includes(q) ? ' data-nomatch="1"' : "";
+        const open = this._s.open === r.id;
+        const cats = r.categories.map((c) => t[`cat_${c}`] || c).join(" · ");
+        return `<tr data-search=""${nomatch} class="${open ? "open" : ""} ${["failed", "overdue"].includes(r.status) ? "row-err" : TODO.includes(r.status) ? "row-warn" : ""}">
+            <td class="c-name"><button class="rname" data-action="open" data-id="${esc(r.id)}" aria-expanded="${open}">${ico("chevron-right")}<span class="nm"><strong>${esc(r.name)}</strong><small>${esc(r.email || r.webform || "")}${cats ? ` · ${esc(cats)}` : ""}</small></span></button></td>
+            <td class="c-region dim">${esc(t[`region_${r.region}`] || r.region)}</td>
+            <td class="c-status">${this._status(r)}</td>
+            <td class="c-date dim num">${esc(this._date(r))}</td>
+          </tr>${open ? `<tr class="detail"><td colspan="4">${this._detail(r)}</td></tr>` : ""}`;
+      })
+      .join("");
+    const shown = visible.filter((r) => !q || `${r.name} ${r.email} ${r.web}`.toLowerCase().includes(q)).length;
+    return `<section class="widget w-full"><div class="card">
+      <div class="chead"><h2>${esc(t.tabBrokers)}</h2><span class="muted">${esc(fmt(t.countOf, fmtNum(shown), fmtNum(rows.length)))}</span></div>
+      <div class="tbar">
+        <label class="search">${ico("magnify")}<input type="search" data-filter="q" value="${esc(f.q)}" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}"></label>
+        <select class="fsel" data-filter="region" aria-label="${esc(t.allRegions)}">${opt("", t.allRegions)}${opt("eu", t.region_eu)}${opt("us", t.region_us)}</select>
+        <div class="segs" role="group">${seg("all", "format-list-bulleted", t.segAll)}${seg("open", "email-fast-outline", t.segOpen)}${seg("todo", "clipboard-text-clock-outline", t.segTodo)}${seg("done", "check-decagram-outline", t.segDone)}${seg("new", "circle-outline", t.segNew)}</div>
+      </div>
+      ${shown ? `<div class="scroll"><table class="dtable stack" data-table="brokers"><thead><tr><th>${esc(t.colName)}</th><th class="c-region">${esc(t.colRegion)}</th><th>${esc(t.colStatus)}</th><th class="num">${esc(t.colDate)}</th></tr></thead><tbody>${body}</tbody></table></div>${W.pagerSlot("brokers")}` : `<p class="muted">${esc(t.noMatch)}</p>`}
+    </div></section>`;
+  }
+
+  _detail(r) {
+    const t = this.t;
+    const fact = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : "");
+    const reply = r.reply
+      ? `${esc(r.reply.from)} · ${esc(fmtDateTime(r.reply.date))}<br>${esc(r.reply.subject || "–")}${r.reply.suspicious ? `<br><span class="st t-err">${ico("shield-alert-outline")}${esc(t.suspicious)}</span>` : ""}`
+      : "";
+    const facts = `<dl class="facts">
+        ${fact(t.fRequest, esc(r.kind === "access" ? t.kindAccess : t.kindErasure))}
+        ${fact(t.fRef, r.ref ? `<code>${esc(r.ref)}</code>` : "")}
+        ${fact(t.fSent, r.sent_at ? esc(fmtDateTime(r.sent_at)) + (r.test ? ` · ${esc(t.fTest)}` : "") : "")}
+        ${fact(t.fDue, r.status === "sent" ? esc(fmtDate(r.due_at)) : "")}
+        ${fact(t.fReminded, r.reminded_at ? esc(fmtDateTime(r.reminded_at)) : "")}
+        ${fact(t.fReminderDue, r.status === "reminded" ? esc(fmtDate(r.reminder_due)) : "")}
+        ${fact(t.fReply, reply)}
+        ${fact(t.fDone, r.done_at ? `${esc(fmtDate(r.done_at))} · ${esc(t[`out_${r.outcome}`] || r.outcome || "")}` : "")}
+        ${fact(t.fNext, r.status === "done" && r.next_at ? esc(fmtDate(r.next_at)) : "")}
+        ${fact(t.fError, r.error ? esc(r.error) : "")}
+        ${fact(t.fSource, esc(t[`source_${r.source}`] || r.source))}
+      </dl>`;
+    const hist = r.history.length
+      ? `<div class="lbl">${esc(t.history)}</div><ul class="hist">${[...r.history]
+          .reverse()
+          .map((h) => {
+            const [ev, out] = String(h.ev).split(":");
+            const label = (t[`ev_${ev}`] || ev) + (out ? ` – ${t[`out_${out}`] || out}` : "") + (h.note === "test" ? ` (${t.testMode})` : "");
+            return `<li><span class="when">${esc(fmtDate(h.t))}</span><span>${esc(label)}</span></li>`;
+          })
+          .join("")}</ul>`
+      : "";
+    return `<div class="det">${facts}${hist}${this._actions(r)}</div>`;
+  }
+
+  _actions(r) {
+    const t = this.t;
+    const id = esc(r.id);
+    const b = (action, icon, label, cls = "secondary", extra = "") =>
+      `<button class="${cls} ib" data-action="${action}" data-id="${id}" ${extra} ${this._s.busy ? "disabled" : ""}>${ico(icon)}${esc(label)}</button>`;
+    const out = [];
+    if (r.email) out.push(b("letter", "file-document-outline", t.showLetter, "secondary", 'data-kind="request"'));
+    if (["reminded", "overdue", "remind"].includes(r.status)) out.push(b("letter", "bell-outline", t.showReminder, "secondary", 'data-kind="reminder"'));
+    if (r.status === "overdue") out.push(b("letter", "gavel", t.showComplaint, "secondary", 'data-kind="complaint"'));
+    if (r.webform && (r.status === "form" || !r.email))
+      out.push(`<a class="btn secondary" href="${esc(r.webform)}" target="_blank" rel="noopener noreferrer">${ico("open-in-new")}${esc(t.openForm)}</a>`);
+    if (r.status === "excluded") out.push(b("mark", "restore", t.include, "secondary", 'data-mark="include"'));
+    const menu = [
+      !["done", "excluded", "new", "queued"].includes(r.status) && { action: "done-deleted", icon: "check-decagram-outline", label: `${t.out_deleted}` },
+      !["done", "excluded", "new", "queued"].includes(r.status) && { action: "done-no_data", icon: "database-off-outline", label: t.out_no_data },
+      !["done", "excluded", "new", "queued"].includes(r.status) && { action: "done-refused", icon: "close-octagon-outline", label: t.out_refused },
+      ["answered", "sent", "reminded"].includes(r.status) && { action: "mark-action", icon: "account-alert-outline", label: t.markAction },
+      r.email && ["new", "failed", "done", "answered", "action", "overdue"].includes(r.status) && { action: "mark-resend", icon: "email-sync-outline", label: r.status === "new" ? t.sendNow : t.resend },
+      !["new", "excluded"].includes(r.status) && { action: "mark-reset", icon: "restore", label: t.reset },
+      r.status !== "excluded" && { action: "exclude", icon: "cancel", label: t.exclude, danger: true },
+    ];
+    const items = menu.filter(Boolean);
+    const more = items.length
+      ? `<details class="menu rowmenu cardmenu" data-id="${id}"><summary aria-label="${esc(t.moreActions)}" title="${esc(t.moreActions)}">${ico("dots-vertical")}</summary><div class="menu-list">${items
+          .map((i) => `<button class="${i.danger ? "danger-item" : ""}" data-action="${i.action}" data-id="${id}">${ico(i.icon)}<span class="mi"><span>${esc(i.label)}</span></span></button>`)
+          .join("")}</div></details>`
+      : "";
+    return `<div class="acts">${out.join("")}${more}</div>`;
+  }
+
+  _tasks() {
+    const t = this.t;
+    const rows = (this._s.data.rows || []).filter((r) => TODO.includes(r.status));
+    if (!rows.length) return `<section class="widget w-full"><div class="card"><div class="chead"><h2>${esc(t.tabTasks)}</h2></div><p class="muted">${esc(t.tasksEmpty)}</p></div></section>`;
+    const items = rows
+      .map(
+        (r) => `<li>${this._status(r)}<div class="tmain"><strong>${esc(r.name)}</strong><p>${esc(t[`task_${r.status}`] || "")}</p>
+          ${r.reply ? `<p>${esc(r.reply.from)} · ${esc(r.reply.subject || "")}</p>` : ""}${this._actions(r)}</div></li>`
+      )
+      .join("");
+    return `<section class="widget w-full"><div class="card"><div class="chead"><h2>${esc(t.tabTasks)}</h2><span class="muted">${rows.length}</span></div><ul class="tasks">${items}</ul></div></section>`;
+  }
+
+  _letterModal() {
+    const l = this._s.letter;
+    if (!l) return "";
+    const t = this.t;
+    const complaint = l.kind === "complaint";
+    return `<div class="modal-backdrop" data-action="letter-close"></div>
+      <div class="modal letter neutral" role="dialog" aria-modal="true" aria-labelledby="letter-title">
+        <div class="modal-head"><span class="modal-icon">${ico(complaint ? "gavel" : "file-document-outline")}</span><h3 id="letter-title">${esc(l.name)}</h3></div>
+        ${complaint ? `<p class="modal-note">${esc(t.complaintNote)}</p>` : ""}
+        <dl class="meta">${l.to ? `<dt>${esc(t.letterTo)}</dt><dd>${esc(l.to)}</dd>` : ""}<dt>${esc(t.letterSubject)}</dt><dd>${esc(l.subject)}</dd></dl>
+        ${!complaint && !this._s.data.summary.live ? `<p class="muted" style="margin:6px 0 0;font-size:12px">${esc(t.letterTest)}</p>` : ""}
+        <pre>${esc(l.body)}</pre>
+        <div class="modal-actions"><button class="secondary ib" data-action="letter-copy">${ico("content-copy")}${esc(t.copy)}</button><button data-action="letter-close">${esc(t.close)}</button></div>
+      </div>`;
+  }
+
+  // ---------------------------------------------------------------- render
+  _tabs() {
+    const t = this.t;
+    const todo = this._s.data.summary.todo;
+    return [
+      { id: "overview", label: t.tabOverview, icon: "view-dashboard-outline" },
+      { id: "brokers", label: t.tabBrokers, icon: "domain" },
+      { id: "tasks", label: t.tabTasks, icon: "clipboard-list-outline", badge: todo || "", badgeLabel: String(todo) },
+    ];
+  }
+
+  _render() {
+    if (!W) return;
+    W.keepScroll(this, () => W.keepFocus(this.shadowRoot, () => this._draw()));
+  }
+
+  _draw() {
+    const t = this.t;
+    const s = this._s;
+    const d = s.data;
+    const tab = this._layout.opt("tabs", "current", "overview");
+    let body;
+    if (!s.loaded) body = `<p class="muted">${esc(t.loading)}</p>`;
+    else if (!d) body = `<div class="card"><p>${esc(s.error || t.notSetUp)}</p></div>`;
+    else {
+      const content = { overview: () => this._overview(), brokers: () => this._brokers(), tasks: () => this._tasks() }[tab] || (() => this._overview());
+      body = `${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._notes()}${content()}`;
+    }
+    const mode = d ? `<span class="mode ${d.summary.live ? "live" : "test"}">${esc(d.summary.live ? t.liveMode : t.testMode)}</span>` : "";
+    W.mount(
+      this.shadowRoot,
+      `<style>${W.UI_STYLE}${STYLE}</style>
+      <div class="toolbar"><ha-menu-button></ha-menu-button><img src="${esc(ICON_URL)}" alt=""><span>${esc(t.title)}</span><span class="grow"></span>${mode}</div>
+      ${d ? W.renderTabs(this._tabs(), tab, t.tabsLabel) : ""}
+      <div class="content widgets" ${d ? `role="tabpanel" id="tabpanel" aria-labelledby="tab-${tab}"` : ""}>${body}</div>${this._letterModal()}${W.renderConfirm(s.confirm, t)}`
+    );
+    const root = this.shadowRoot;
+    const menuButton = root.querySelector("ha-menu-button");
+    if (menuButton) {
+      menuButton.hass = this._hass;
+      menuButton.narrow = this.narrow;
+    }
+    W.bindTabs(root, (id) => {
+      this._layout.setOpt("tabs", "current", id);
+      this._render();
+    });
+    root.querySelectorAll("[data-action]").forEach((el) => el.addEventListener("click", (ev) => this._click(ev, el)));
+    const search = root.querySelector('input[data-filter="q"]');
+    search?.addEventListener("input", (ev) => {
+      this._f.q = ev.target.value;
+      this._pages.brokers = 0;
+      this._render();
+    });
+    root.querySelector('select[data-filter="region"]')?.addEventListener("change", (ev) => {
+      this._f.region = ev.target.value;
+      this._pages.brokers = 0;
+      this._render();
+    });
+    if (tab === "brokers") W.applyPaging(root, this._layout, "brokers", this._pages, t, 25);
+  }
+
+  async _click(ev, el) {
+    const t = this.t;
+    const a = el.dataset.action;
+    const id = el.dataset.id;
+    el.closest("details.menu")?.removeAttribute("open");
+    if (a === "seg") {
+      this._f.seg = el.dataset.v;
+      this._pages.brokers = 0;
+      return this._render();
+    }
+    if (a === "open") {
+      this._s.open = this._s.open === id ? null : id;
+      return this._render();
+    }
+    if (a === "round")
+      return this._do({ type: "friedafetch_dropit/round" }, (r) => W.toast(this, r.queued ? fmt(t.roundQueued, r.queued) : t.roundNothing));
+    if (a === "scan") return this._do({ type: "friedafetch_dropit/scan" }, (r) => W.toast(this, fmt(t.scanDone, r.changed)));
+    if (a === "letter") {
+      const kind = el.dataset.kind || "request";
+      try {
+        const l = await this._ws({ type: "friedafetch_dropit/letter", broker: id, kind });
+        this._s.letter = { ...l, kind, name: this._row(id)?.name || "" };
+      } catch (err) {
+        this._s.error = err?.message || String(err);
+      }
+      this._render();
+      this.shadowRoot.querySelector(".modal.letter button[data-action='letter-close']")?.focus();
+      return;
+    }
+    if (a === "letter-close") {
+      this._s.letter = null;
+      return this._render();
+    }
+    if (a === "letter-copy") {
+      const ok = await W.copyText(`${this._s.letter.subject}\n\n${this._s.letter.body}`, el);
+      if (ok) W.toast(this, t.copied);
+      return;
+    }
+    if (a?.startsWith("done-")) return this._do({ type: "friedafetch_dropit/mark", broker: id, action: "done", outcome: a.slice(5) });
+    if (a?.startsWith("mark-")) return this._do({ type: "friedafetch_dropit/mark", broker: id, action: a.slice(5) });
+    if (a === "mark") return this._do({ type: "friedafetch_dropit/mark", broker: id, action: el.dataset.mark });
+    if (a === "exclude") {
+      this._s.confirm = { title: fmt(t.confirmExclude, this._row(id)?.name || ""), text: t.confirmExcludeText, ok: t.exclude, icon: "cancel", id };
+      this._render();
+      this.shadowRoot.querySelector("[data-action='confirm-no']:not(.modal-backdrop)")?.focus();
+      return;
+    }
+    if (a === "confirm-no") {
+      this._s.confirm = null;
+      return this._render();
+    }
+    if (a === "confirm-yes") {
+      const target = this._s.confirm?.id;
+      this._s.confirm = null;
+      return this._do({ type: "friedafetch_dropit/mark", broker: target, action: "exclude" });
+    }
+  }
+}
+
+if (!customElements.get("friedafetch-dropit-panel")) customElements.define("friedafetch-dropit-panel", DropItPanel);

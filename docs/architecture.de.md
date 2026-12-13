@@ -1,0 +1,227 @@
+# Architekturdokumentation (arc42)
+
+[English](architecture.md) · **Deutsch**
+
+Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
+[Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
+[arc42](https://arc42.org). Stand: Drop It 0.1.0 (lokale Testversion, Dezember 2026), Frieda 2.0.35.
+
+---
+
+## 1. Einführung und Ziele
+
+### 1.1 Aufgabenstellung
+
+Datenhändler, Adresshändler und Werbedaten-Firmen sammeln und verkaufen Daten über Menschen. Die DSGVO gibt jedem das
+Recht auf Löschung (Art. 17), Widerspruch (Art. 21) und Auskunft (Art. 15), mit einer Antwortfrist von einem Monat
+(Art. 12 Abs. 3). Dienste wie Incogni setzen diese Rechte gegen Gebühr für einen um. Drop It macht dasselbe im
+eigenen Home Assistant:
+
+- eine gepflegte Liste von Firmen aus offenen Quellen,
+- Anträge in Runden, verschickt über das iCloud-Mailkonto eines Frieda-Kontos,
+- Fristen, Erinnerungen und ein Beschwerde-Entwurf,
+- Erkennen von Antworten und Rückläufern,
+- regelmäßige Wiederholung,
+- ein Panel, Entitäten und Ereignisse für die Übersicht und eigene Automationen.
+
+### 1.2 Qualitätsziele
+
+| Priorität | Ziel | Bedeutung |
+|---|---|---|
+| 1 | Sicherheit vor Fehlversand | Kein Brief verlässt Home Assistant, den der Nutzer nicht bewusst freigegeben hat; nie an falsche Empfänger, nie in Massen |
+| 2 | Datensparsamkeit | Nur die nötigen Angaben in Briefen; nichts Persönliches in Diagnose, Logs, Ereignissen |
+| 3 | Nachvollziehbarkeit | Zu jeder Firma ist sichtbar, was wann gesendet und empfangen wurde |
+| 4 | Einheitliche Bedienung | Panel mit der Frieda-Design-Bibliothek, wie Frieda und Frieda Postfach |
+| 5 | Wartbarkeit der Liste | Firmenliste reproduzierbar aus Quellen gebaut, als Diff prüfbar |
+
+### 1.3 Stakeholder
+
+| Rolle | Erwartung |
+|---|---|
+| Nutzer (Admin der Home-Assistant-Instanz) | Weniger Daten bei Händlern, ohne jeden Brief selbst zu schreiben |
+| Angeschriebene Firmen | Klare, vollständige, zuordenbare Anträge mit Zeichen |
+| Aufsichtsbehörden | Bei Beschwerden eine saubere Darstellung mit Daten und Zeichen |
+
+## 2. Randbedingungen
+
+- Home Assistant 2026.10+, Custom Integration ohne eigene Python-Abhängigkeiten.
+- Abhängig von Frieda ≥ 2.0.4 (Erweiterungs-Schnittstelle, `mail_factory`), wie Frieda Postfach.
+- iCloud SMTP/IMAP über Frieda; keine eigenen Zugangsdaten.
+- Nur Quellen mit Lizenzen, die eine Weitergabe im MIT-Projekt erlauben (CC0, amtliche Daten).
+- Vorerst nur lokal (kein öffentliches Repository, kein Push).
+
+## 3. Kontextabgrenzung
+
+### 3.1 Fachlicher Kontext
+
+```
+             Nutzer (Admin)
+                  │ Angaben, Runde starten, Ergebnisse festhalten
+                  ▼
+        ┌────────────────────┐   Anträge, Erinnerungen   ┌─────────────────────┐
+        │  Frieda Drop It    │ ─────────────────────────▶ │ Datenhändler (EU/US)│
+        │  (Home Assistant)  │ ◀───────────────────────── │                     │
+        └────────────────────┘   Antworten, Rückläufer    └─────────────────────┘
+                  │ Beschwerde-Entwurf (Nutzer reicht ein)
+                  ▼
+        Datenschutz-Aufsichtsbehörde
+```
+
+### 3.2 Technischer Kontext
+
+| Partner | Kanal | Inhalt |
+|---|---|---|
+| Frieda (`friedafetch`) | Python, `ICloudClients` des Kontos | eigene IMAP-Verbindung, `async_send`, `async_search`, `async_get_message` |
+| iCloud Mail | SMTP (STARTTLS), IMAP (TLS) über Frieda | Briefe senden, Posteingang lesen |
+| Browser (Panel) | Home-Assistant-Websocket, nur Admins | `friedafetch_dropit/state`, `round`, `mark`, `letter`, `scan` |
+| Automationen | Entitäten, Aktion, Ereignis | Zähler, Button, To-do-Liste, `friedafetch_dropit_event` |
+| Quellen der Liste | nur beim Bau (`scripts/build_catalog.py`) | datenanfragen/data (Git), CPPA-Register (CSV) |
+
+## 4. Lösungsstrategie
+
+- **Erweiterung statt Eigenbau:** Versand und Mailzugriff kommen von Frieda; Drop It enthält nur Fachlogik und
+  Oberfläche.
+- **Eine Zustandsmaschine je Firma** (`campaign.py`), getaktet von zwei Zeitgebern: alle 3 Minuten Fristen und
+  höchstens ein Brief, alle 30 Minuten die Suche nach Antworten.
+- **Sicherheit durch Voreinstellung:** Testmodus, Bestätigung, Tageslimit, Versandfenster, feste Empfänger.
+- **Liste als Quellcode:** `data/brokers.json` wird von einem Skript gebaut und eingecheckt; zur Laufzeit lädt Drop It
+  nichts nach.
+
+## 5. Bausteinsicht
+
+### 5.1 Ebene 1
+
+```
+custom_components/friedafetch_dropit/
+├── __init__.py      Einrichtung, Anbindung an Frieda, Zeitgeber, Aktion start_round
+├── campaign.py      Zustandsmaschine, Warteschlange, Versand, Fristen, Antworten, Entscheidungen
+├── catalog.py       Firmenliste laden und filtern (Region, Land, Auskunfteien)
+├── letters.py       Briefe: Löschung/Auskunft, Erinnerung, Beschwerde; Zeichen DI-XXXXXX
+├── config_flow.py   Einrichtung (Konto, Person) und Optionen (Person, Firmen, Versand)
+├── sensor.py        Zähler: offen, zu erledigen, erledigt, Warteschlange
+├── button.py        „Aus!“ – Runde starten
+├── todo.py          Aufgaben; Abhaken schließt ab
+├── frontend.py      Panel und Websocket-Befehle (nur Admins)
+├── diagnostics.py   Diagnose ohne persönliche Daten
+├── data/brokers.json
+└── frontend/        panel.js, i18n.js, icon.svg (nutzt /friedafetch_static/ui.js)
+```
+
+### 5.2 Zustände eines Antrags
+
+```
+ new ──Runde──▶ queued ──Versand──▶ sent ──1 Monat──▶ remind ──Versand──▶ reminded ──14 Tage──▶ overdue
+  │                                  │                                      │                     │
+  │ (nur Formular) ▶ form            └────────── Antwort ──────────────────┴─────▶ answered ◀────┘
+  │                                  └────────── Rückläufer ────────────────────▶ failed
+  │                                                            Nutzer: done(deleted|no_data|refused|manual)
+  └── Nutzer: exclude ▶ excluded                                         │ nach repeat_months
+                                                                         └──────────▶ queued
+```
+
+`action` setzt der Nutzer, wenn die Firma etwas von ihm braucht. `failed` entsteht auch nach drei Sendefehlern.
+
+## 6. Laufzeitsicht
+
+### 6.1 Eine Runde
+
+1. Der Nutzer drückt „Aus!“ (Panel, Button oder Aktion). `start_round` setzt alle Firmen der Auswahl ohne laufenden
+   Antrag auf `queued` (mit Reihenfolge: Europa zuerst); Firmen ohne E-Mail werden zu `form`.
+2. Alle 3 Minuten prüft `async_tick`: Fristen, dann – falls nichts blockiert, im Versandfenster und unter dem
+   Tageslimit – genau einen Brief. Erinnerungen haben Vorrang.
+3. Der Brief bekommt ein neues Zeichen, geht über Friedas `async_send` (im Testmodus an die eigene Adresse) und
+   landet in Friedas „Gesendet“-Ordner. Der Antrag wird `sent` mit Frist +1 Monat.
+
+### 6.2 Antworten und Rückläufer
+
+1. Alle 30 Minuten (und 2 Minuten nach dem Start) sucht `async_scan` im Posteingang seit dem ältesten offenen
+   Antrag (höchstens 100 Treffer).
+2. Eigene Adressen werden übersprungen (Testbriefe). Ein Zeichen im Betreff oder die Domain der Firma (auch
+   Subdomain) ordnet die Mail zu → `answered`, Ereignis `reply`.
+3. Absender `mailer-daemon`/`postmaster`: Text holen, Zeichen suchen → `failed` („bounced“).
+4. Gesehene Message-IDs werden gemerkt (höchstens 1000), damit nichts doppelt zählt.
+
+### 6.3 Umschalten auf Echtbetrieb
+
+Die Optionen verlangen das Häkchen; danach lädt der Eintrag neu, `async_load` sieht `live` und löscht alle
+Datensätze mit `test=true` samt Versandzähler.
+
+## 7. Verteilungssicht
+
+Ein Ordner `custom_components/friedafetch_dropit` neben `friedafetch` in `/config`. Daten: Optionen im
+Config-Eintrag, Anträge in `.storage/friedafetch_dropit.<entry_id>`. Statische Dateien unter
+`/friedafetch_dropit_static`, Panel `/frieda-drop-it`.
+
+## 8. Querschnittliche Konzepte
+
+### 8.1 Sicherheit
+
+Siehe [SECURITY.md](../SECURITY.md): Testmodus, Bestätigung, Limits, feste Empfänger, keine Plattformen mit
+Nutzerkonten, nur Admins, Diagnose ohne Personendaten, Friedas Schreibschutz wird beachtet.
+
+### 8.2 Persistenz
+
+`Store` (Version 1, privat) mit `records`, `sent_log` (letzte 24 h), `seen`, `last_scan`; verzögertes Speichern (2 s),
+sofortiges Speichern beim Entladen. Je Antrag höchstens 30 Verlaufseinträge.
+
+### 8.3 Fehlerbehandlung
+
+Sendefehler pausieren den Versand 30 Minuten und zählen Versuche; nach drei Versuchen `failed`. Fehler der Suche
+werden als `last_error` im Panel gezeigt, der nächste Lauf versucht es erneut. Fehlt Frieda, gibt es ein
+Repair-Issue.
+
+### 8.4 Bedienoberfläche
+
+Panel mit drei Reitern (Übersicht, Firmen, Aufgaben) aus Friedas Design-Bibliothek (`UI_API` 5): Karten, Tabellen mit
+aufklappbaren Zeilen, ⋮-Menüs, Segmentfilter, Paging, Bestätigungsdialog. Keine Hover-Tooltips. Aktualisierung alle
+30 Sekunden.
+
+### 8.5 Internationalisierung
+
+Oberfläche und Übersetzungen Deutsch und Englisch. Briefe Deutsch an deutschsprachige Firmen, wenn der Nutzer in DE,
+AT oder CH lebt, sonst Englisch.
+
+### 8.6 Test und Qualitätssicherung
+
+pytest mit `pytest-homeassistant-custom-component` gegen die echte Frieda (Symlink), Zustandsmaschine mit
+festgelegten Zeitpunkten, Websocket inklusive Admin-Prüfung, Diagnose-Ausblendung, Hypothesis für den Zeichen-Parser;
+Ruff mit Bandit-Regeln; Mindestabdeckung in `pyproject.toml`.
+
+## 9. Architekturentscheidungen
+
+| Nr. | Entscheidung | Begründung |
+|---|---|---|
+| ADR-1 | Eigene Integration statt Modul in Frieda Postfach | Eigener Zweck, eigenes Risiko (Versand in fremdem Namen), eigener Release-Takt |
+| ADR-2 | Nur CC0- und amtliche Quellen | CC BY-NC-SA (Optery, BADBOOL) würde die ganze Liste binden |
+| ADR-3 | Nur „reine“ Datenhändler-Kategorien | Löschanträge an Plattformen könnten eigene Konten schließen |
+| ADR-4 | Auskunfteien nur Auskunft, standardmäßig aus | Löschung selten zulässig; Auskunft ist der sinnvolle erste Schritt |
+| ADR-5 | Testmodus als Standard, Umschalten nur mit Häkchen, Testläufe vergessen | Kein unbeabsichtigter Massenversand; kein falscher „gesendet“-Stand |
+| ADR-6 | Beschwerden nur als Entwurf | Behörden haben eigene Formulare; die Entscheidung bleibt beim Nutzer |
+| ADR-7 | Zuordnung über Zeichen im Betreff, ersatzweise Domain | Robust ohne Inhaltsanalyse; Antworten behalten meist den Betreff |
+| ADR-8 | Kein Geburtsdatum, kein Ausweis | Datensparsamkeit; Nachfragen landen als Aufgabe beim Nutzer |
+
+## 10. Qualitätsanforderungen
+
+| Szenario | Erwartung |
+|---|---|
+| Nutzer startet eine Runde im Testmodus | Kein Brief an eine Firma; alle an die eigene Adresse, mit Empfänger im Betreff |
+| Runde mit 800 Firmen im Echtbetrieb | Höchstens 20 (bzw. Limit) Briefe je 24 h, nur tagsüber |
+| SMTP fällt aus | 30 Minuten Pause, nach drei Versuchen `failed`, Rest der Warteschlange läuft danach weiter |
+| Firma antwortet von einer Ticket-Adresse | Zuordnung über das Zeichen im Betreff |
+| Diagnose wird in ein Issue kopiert | Kein Name, keine Anschrift, keine Mailadresse, kein Zeichen |
+
+## 11. Risiken und technische Schulden
+
+- Kontakte in den Quellen veralten; Rückläufer werden sichtbar, aber nicht automatisch korrigiert.
+- Antworten ohne Zeichen von fremden Domains werden nicht erkannt.
+- Viele US-Firmen antworten nicht auf DSGVO-Anträge; eine Beschwerde gegen sie hat wenig Wirkung.
+- Noch keine CI im öffentlichen Repository, kein Release-Skript, keine Browsertests des Panels.
+
+## 12. Glossar
+
+| Begriff | Bedeutung |
+|---|---|
+| Runde | Einmaliges Einreihen aller Firmen ohne laufenden Antrag |
+| Zeichen | Referenz `DI-XXXXXX` im Betreff zur Zuordnung von Antworten |
+| Testmodus | Briefe gehen nur an den Nutzer selbst |
+| Sperrliste | Interne Liste einer Firma, damit Daten nicht erneut erhoben werden |

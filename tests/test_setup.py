@@ -1,0 +1,143 @@
+"""Config flow, setup on top of Frieda, entities, websocket commands (admins only), action and diagnostics."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+from unittest.mock import AsyncMock
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockUser
+from pytest_homeassistant_custom_component.typing import WebSocketGenerator
+
+from custom_components.friedafetch_dropit.diagnostics import async_get_config_entry_diagnostics
+
+from .conftest import APPLE_ID, PERSON, setup_core, setup_dropit
+
+DOMAIN = "friedafetch_dropit"
+
+
+async def test_config_flow(hass: HomeAssistant) -> None:
+    core = await setup_core(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "user"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"account": core.entry_id})
+    assert result["step_id"] == "person"
+    bad = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**PERSON, "full_name": " ", "emails": "kein-mail", "address": "x" * 600}
+    )
+    assert bad["errors"] == {"full_name": "required", "emails": "bad_email", "address": "too_long"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], PERSON)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"account": core.entry_id}
+    assert result["options"]["live"] is False  # test mode first
+    assert result["options"]["address"] == "Heidestraße 17\n51147 Köln"
+    await hass.async_block_till_done()
+    again = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert again["type"] is FlowResultType.ABORT and again["reason"] == "already_configured"
+
+
+async def test_config_flow_without_frieda(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "no_frieda"
+
+
+async def test_live_mode_needs_the_confirmation(hass: HomeAssistant, sent: AsyncMock, inbox: AsyncMock) -> None:
+    core = await setup_core(hass)
+    entry = await setup_dropit(hass, core)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["type"] is FlowResultType.MENU
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "sending"})
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {"live": True, "daily_limit": 10})
+    assert result["errors"] == {"live_confirm": "confirm_live"}
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"live": True, "live_confirm": True, "daily_limit": 10}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["live"] is True and "live_confirm" not in entry.options
+    assert entry.options["full_name"] == PERSON["full_name"]  # the other options stay
+
+
+async def test_setup_entities_and_action(hass: HomeAssistant, sent: AsyncMock, inbox: AsyncMock) -> None:
+    core = await setup_core(hass)
+    entry = await setup_dropit(hass, core, region_us=False)
+    registry = er.async_get(hass)
+    entities = {e.translation_key: e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    assert set(entities) == {"open", "todo", "done", "queued", "start_round", "tasks"}
+    response = await hass.services.async_call(DOMAIN, "start_round", {}, blocking=True, return_response=True)
+    assert response["results"][0]["queued"] > 200
+    await hass.async_block_till_done()
+    assert int(hass.states.get(entities["queued"]).state) == response["results"][0]["queued"]
+    campaign = entry.runtime_data.campaign
+    await campaign.async_tick(datetime(2027, 1, 4, 12, tzinfo=dt_util.get_default_time_zone()))
+    assert sent.await_count == 1
+    assert sent.await_args.kwargs["to"] == [APPLE_ID]  # test mode: to the Frieda account itself
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_read_only_frieda_account_blocks_sending(hass: HomeAssistant, sent: AsyncMock, inbox: AsyncMock) -> None:
+    core = await setup_core(hass, read_only=True)
+    entry = await setup_dropit(hass, core)
+    assert entry.runtime_data.campaign.summary()["blocked"] == "read_only"
+
+
+async def test_websocket(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, sent: AsyncMock, inbox: AsyncMock
+) -> None:
+    core = await setup_core(hass)
+    await setup_dropit(hass, core, region_us=False)
+    ws = await hass_ws_client(hass)
+
+    async def call(**msg: Any) -> dict[str, Any]:
+        await ws.send_json_auto_id(msg)
+        return await ws.receive_json()
+
+    state = await call(type=f"{DOMAIN}/state")
+    assert state["success"] and state["result"]["summary"]["live"] is False
+    rows = state["result"]["rows"]
+    broker = next(r for r in rows if r["email"])
+    letter = await call(type=f"{DOMAIN}/letter", broker=broker["id"])
+    assert letter["success"] and "Erika Mustermann" in letter["result"]["body"]
+    assert (await call(type=f"{DOMAIN}/round", brokers=[broker["id"]]))["result"] == {"queued": 1}
+    marked = await call(type=f"{DOMAIN}/mark", broker=broker["id"], action="exclude")
+    assert marked["result"] == {"status": "excluded"}
+    wrong = await call(type=f"{DOMAIN}/mark", broker="nope", action="exclude")
+    assert not wrong["success"] and wrong["error"]["code"] == "dropit_error"
+    bad = await call(type=f"{DOMAIN}/mark", broker=broker["id"], action="delete_everything")
+    assert not bad["success"]
+    assert (await call(type=f"{DOMAIN}/scan"))["success"]
+
+
+async def test_websocket_needs_admin(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    hass_admin_user: MockUser,
+    sent: AsyncMock,
+    inbox: AsyncMock,
+) -> None:
+    core = await setup_core(hass)
+    await setup_dropit(hass, core)
+    hass_admin_user.groups = []
+    ws = await hass_ws_client(hass)
+    for msg in ({"type": f"{DOMAIN}/state"}, {"type": f"{DOMAIN}/round"}, {"type": f"{DOMAIN}/letter", "broker": "x"}):
+        await ws.send_json_auto_id(msg)
+        result = await ws.receive_json()
+        assert not result["success"] and result["error"]["code"] == "unauthorized"
+
+
+async def test_diagnostics_hide_the_person(hass: HomeAssistant, sent: AsyncMock, inbox: AsyncMock) -> None:
+    core = await setup_core(hass)
+    entry = await setup_dropit(hass, core, former_addresses="Alte Gasse 1")
+    campaign = entry.runtime_data.campaign
+    campaign.start_round()
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    text = repr(diag)
+    for secret in ("Erika", "Heidestraße", "Alte Gasse", "erika@example.org", APPLE_ID, core.entry_id):
+        assert secret not in text, secret
+    assert diag["person_complete"] is True
+    assert diag["records"]["by_status"]["queued"] > 0

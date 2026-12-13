@@ -1,0 +1,195 @@
+"""The requests: queue, test mode, limits, deadlines, replies, bounces and the user's decisions."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import async_capture_events
+
+from custom_components.friedafetch_dropit.campaign import Campaign, CampaignError, add_months
+from custom_components.friedafetch_dropit.catalog import Catalog
+
+from .conftest import PERSON, FakeMail
+
+NOON = datetime(2027, 1, 4, 12, 0)
+
+
+@pytest.fixture(autouse=True)
+def _noon(hass: HomeAssistant) -> None:
+    """Noon in the time zone of the test instance (letters leave only by day)."""
+    global NOON  # noqa: PLW0603
+    NOON = datetime(2027, 1, 4, 12, 0, tzinfo=dt_util.get_default_time_zone())
+
+
+def make(hass: HomeAssistant, catalog: Catalog, mail: FakeMail | None = None, **opts: Any) -> Campaign:
+    return Campaign(hass, "e1", catalog, mail or FakeMail(), {**PERSON, **opts})
+
+
+async def send_all(c: Campaign, now: datetime, n: int = 20) -> list[str]:
+    out = []
+    for i in range(n):
+        sent = await c.async_tick(now + timedelta(minutes=3 * i))
+        if sent:
+            out.append(sent)
+    return out
+
+
+def test_add_months() -> None:
+    assert add_months(datetime(2027, 1, 31), 1) == datetime(2027, 2, 28)
+    assert add_months(datetime(2028, 1, 31), 1) == datetime(2028, 2, 29)
+    assert add_months(datetime(2027, 11, 15), 3) == datetime(2028, 2, 15)
+
+
+async def test_round_queues_scope_and_test_mode_sends_to_me(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    assert c.start_round(NOON) == 3  # acme, adtech, people finder; the form-only one becomes a task
+    assert c.status("da-formonly") == "form"
+    assert c.status("da-credit") == "new" and c.status("da-gb-only") == "new"  # out of scope
+    sent = await send_all(c, NOON)
+    assert sent == ["da-acme", "da-adtech", "ca-1"]
+    assert all(m["to"] == ["me@icloud.com"] for m in mail.sent)  # test mode: never to the broker
+    assert mail.sent[0]["subject"].startswith("[TEST → datenschutz@acme.example] Antrag auf Löschung")
+    assert "Testmodus" in mail.sent[0]["body"] and "Erika Mustermann" in mail.sent[0]["body"]
+    record = c.records["da-acme"]
+    assert record["status"] == "sent" and record["test"] and record["ref"].startswith("DI-")
+    assert record["due_at"].startswith("2027-02-04")
+    assert c.start_round(NOON) == 0  # nothing new while requests run
+
+
+async def test_live_mode_sends_to_the_broker_and_forgets_tests(hass: HomeAssistant, catalog: Catalog) -> None:
+    c = make(hass, catalog)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    await c.async_flush()
+    mail = FakeMail()
+    live = make(hass, catalog, mail, live=True)
+    await live.async_load()
+    assert live.records.get("da-acme") is None  # test letters never reached anybody
+    assert live.status("da-formonly") == "form"  # not a test record: kept
+    live.start_round(NOON)
+    await send_all(live, NOON)
+    assert mail.sent[0]["to"] == ["datenschutz@acme.example"]
+    assert not mail.sent[0]["subject"].startswith("[TEST")
+
+
+async def test_daily_limit_and_send_hours(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail, daily_limit=2)
+    c.start_round(NOON)
+    assert len(await send_all(c, NOON)) == 2
+    assert c.summary(NOON)["sent_today"] == 2
+    night = NOON.replace(hour=23)
+    assert await c.async_tick(night + timedelta(days=1)) is None  # nothing at night
+    assert await c.async_tick(NOON + timedelta(days=1, minutes=5)) == "ca-1"  # the next day
+
+
+async def test_nothing_leaves_without_a_person_or_from_a_read_only_account(
+    hass: HomeAssistant, catalog: Catalog
+) -> None:
+    mail = FakeMail()
+    c = Campaign(hass, "e1", catalog, mail, {"country": "de"})
+    c.start_round(NOON)
+    assert await c.async_tick(NOON) is None
+    assert c.summary(NOON)["blocked"] == "person_incomplete"
+    ro = Campaign(hass, "e2", catalog, mail, dict(PERSON), blocked="read_only")
+    ro.start_round(NOON)
+    assert await ro.async_tick(NOON) is None and not mail.sent
+
+
+async def test_deadlines_reminder_and_overdue(hass: HomeAssistant, catalog: Catalog) -> None:
+    events = async_capture_events(hass, "friedafetch_dropit_event")
+    mail = FakeMail()
+    c = make(hass, catalog, mail, region_us=False)
+    c.start_round(NOON, broker_ids=["da-acme"])
+    await c.async_tick(NOON)
+    later = NOON + timedelta(days=32)
+    assert await c.async_tick(later) == "da-acme"  # the reminder leaves first
+    assert c.status("da-acme") == "reminded"
+    assert "Erinnerung" in mail.sent[-1]["subject"]
+    assert c.records["da-acme"]["ref"] in mail.sent[-1]["subject"]  # same reference
+    await c.async_tick(later + timedelta(days=15))
+    assert c.status("da-acme") == "overdue"
+    await hass.async_block_till_done()
+    assert [e.data["type"] for e in events] == ["round_done", "overdue"]
+    complaint = c.letter("da-acme", "complaint")
+    assert "Art. 77" in complaint.body and complaint.to == ""
+
+
+async def test_replies_by_reference_and_by_domain(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    ref = c.records["da-acme"]["ref"]
+    mail.reply(1, "noreply@helpdesk.example", f"AW: Antrag [{ref}]")  # other domain, but the reference
+    mail.reply(2, "privacy@mail.adtech.example", "Your request")  # a subdomain of the broker
+    mail.reply(3, "me@icloud.com", f"[TEST → x] Antrag [{c.records['ca-1']['ref']}]")  # my own test letter
+    mail.reply(4, "news@shop.example", "Angebote")
+    assert await c.async_scan(NOON + timedelta(days=2)) == 2
+    assert c.status("da-acme") == "answered" and c.status("da-adtech") == "answered"
+    assert c.status("ca-1") == "sent"
+    assert c.records["da-acme"]["reply"]["from"] == "noreply@helpdesk.example"
+    assert await c.async_scan(NOON + timedelta(days=3)) == 0  # the same mails are not counted twice
+    assert {r["id"] for r in c.todo_rows()} == {"da-acme", "da-adtech", "da-formonly"}
+
+
+async def test_bounce_marks_failed(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    ref = c.records["ca-1"]["ref"]
+    mail.reply(9, "MAILER-DAEMON@icloud.com", "Undelivered Mail Returned to Sender")
+    mail.bodies[9] = f"... Subject: Erasure request [{ref}] ... 550 no such user"
+    assert await c.async_scan(NOON + timedelta(days=1)) == 1
+    assert c.status("ca-1") == "failed" and c.records["ca-1"]["error"] == "bounced"
+
+
+async def test_send_errors_pause_and_fail_after_three_tries(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    mail.fail = RuntimeError("SMTP down")
+    c = make(hass, catalog, mail, region_us=False)
+    c.start_round(NOON, broker_ids=["da-acme"])
+    now = NOON
+    for _ in range(3):
+        assert await c.async_tick(now) is None
+        assert c.summary(now)["blocked"] == "paused"
+        now += timedelta(minutes=31)
+    assert c.status("da-acme") == "failed"
+    mail.fail = None
+    assert c.start_round(now, broker_ids=["da-acme"]) == 1  # a failed one can be queued again
+
+
+async def test_user_decisions_and_repeat(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail, repeat_months=6, region_us=False)
+    c.start_round(NOON, broker_ids=["da-acme"])
+    await c.async_tick(NOON)
+    assert c.mark("da-acme", "done", "deleted", NOON) == "done"
+    assert c.records["da-acme"]["next_at"].startswith("2027-07-04")
+    assert c.start_round(NOON + timedelta(days=30)) == 1  # acme is not due again yet, adtech is new
+    await c.async_tick(NOON + timedelta(days=200))
+    assert c.status("da-acme") == "queued"  # repeated on its own after six months
+    with pytest.raises(CampaignError):
+        c.mark("da-acme", "done", "great")
+    with pytest.raises(CampaignError):
+        c.mark("nope", "exclude")
+    with pytest.raises(CampaignError):
+        c.mark("da-formonly", "resend")
+    assert c.mark("da-adtech", "exclude") == "excluded"
+    assert c.start_round(NOON + timedelta(days=400), broker_ids=["da-adtech"]) == 0
+    assert c.mark("da-adtech", "include") == "new"
+
+
+async def test_rows_and_summary(hass: HomeAssistant, catalog: Catalog) -> None:
+    c = make(hass, catalog, credit_agencies=True)
+    rows = {r["id"]: r for r in c.rows()}
+    assert set(rows) == {"da-acme", "da-adtech", "da-credit", "da-formonly", "ca-1"}
+    assert rows["da-credit"]["kind"] == "access"
+    s = c.summary(NOON)
+    assert s["in_scope"] == 5 and s["live"] is False and s["counts"]["new"] == 5
