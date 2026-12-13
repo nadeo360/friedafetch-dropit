@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from custom_components.friedafetch_dropit.catalog import Catalog
 from custom_components.friedafetch_dropit.letters import (
     Person,
@@ -91,3 +93,45 @@ def test_scope_filters(catalog: Catalog) -> None:
     assert ids == ["da-acme", "da-adtech", "da-formonly", "ca-1"]  # Europe first, then the US
     assert "da-gb-only" in [b.id for b in catalog.in_scope(country="other", eu=True, us=False, credit=False)]
     assert [b.id for b in catalog.in_scope(country="de", eu=False, us=True, credit=True)] == ["ca-1"]
+
+
+def test_templates_check_and_render(catalog: Catalog) -> None:
+    from custom_components.friedafetch_dropit.letters import TemplateError, check_template, render  # noqa: PLC0415
+
+    with pytest.raises(TemplateError) as err:
+        check_template("erasure.de", "Betreff", "Hallo {name}")  # the identity block must stay
+    assert err.value.code == "missing_placeholder" and err.value.names == ("identity",)
+    for body in ("{identity} {__class__}", "{identity} {sent_date}"):  # unknown here; never Python attributes
+        with pytest.raises(TemplateError) as err:
+            check_template("erasure.de", "Betreff", body)
+        assert err.value.code == "unknown_placeholder"
+    with pytest.raises(TemplateError):
+        check_template("erasure.xx", "a", "{identity}")
+    with pytest.raises(TemplateError):
+        check_template("erasure.de", " ", "{identity}")
+    with pytest.raises(TemplateError):
+        check_template("erasure.de", "a" * 301, "{identity}")
+    ok = check_template("erasure.de", "  Löschung  bitte ", "Hallo {company},\r\n{identity}\r\n{name.attr} {name}")
+    assert ok["subject"] == "Löschung bitte" and "\r" not in ok["body"]
+    subject, body = render(
+        "erasure.de", {"company": "ACME", "identity": "ID", "name": "Erika", "ref": "DI-ABCDEF"}, {"erasure.de": ok}
+    )
+    assert subject == "Löschung bitte [DI-ABCDEF]"  # the reference is always added
+    assert body == "Hallo ACME,\nID\n{name.attr} Erika"  # only plain names are filled
+    own = check_template("reminder.de", "Zeichen {ref}", "Am {sent_date} an {company}")
+    subject, _ = render(
+        "reminder.de", {"ref": "DI-ABCDEF", "sent_date": "1.1.2027", "company": "X"}, {"reminder.de": own}
+    )
+    assert subject == "Zeichen DI-ABCDEF"  # no second reference
+
+
+def test_own_template_is_used_for_letters(catalog: Catalog) -> None:
+    own = {"erasure.de": {"subject": "Weg damit", "body": "Liebe {company},\n\n{territorial}\n\n{identity}\n\n{name}"}}
+    letter = request_letter(catalog.brokers["da-acme"], PERSON, "de", "DI-ABCDEF", own)
+    assert letter.subject == "Weg damit [DI-ABCDEF]"
+    assert (
+        letter.body.startswith("Liebe ACME Adressen GmbH") and "\n\n\n" not in letter.body
+    )  # empty {territorial}: no gap
+    assert letter.body.endswith("Erika Mustermann")
+    other = request_letter(catalog.brokers["ca-1"], PERSON, "de", "DI-ABCDEF", own)  # English: the standard
+    assert other.subject.startswith("Erasure request")

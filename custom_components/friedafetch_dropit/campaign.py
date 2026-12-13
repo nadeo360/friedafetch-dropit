@@ -59,7 +59,20 @@ from .const import (
     STORE_VERSION,
     TODO,
 )
-from .letters import Letter, Person, complaint_draft, find_refs, new_ref, reminder_letter, request_letter
+from .letters import (
+    DEFAULTS,
+    PLACEHOLDERS,
+    TEMPLATE_KEYS,
+    Letter,
+    Person,
+    TemplateError,
+    check_template,
+    complaint_draft,
+    find_refs,
+    new_ref,
+    reminder_letter,
+    request_letter,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -123,6 +136,7 @@ class Campaign:
         self.sent_log: list[str] = []
         self.seen: list[str] = []
         self.last_scan: str | None = None
+        self.templates: dict[str, dict[str, str]] = {}  # the user's own wording, per kind and language
         self.last_error: str | None = None
         self.paused_until: datetime | None = None
         self._lock = asyncio.Lock()
@@ -177,6 +191,12 @@ class Campaign:
         self.sent_log = list(data.get("sent_log") or [])
         self.seen = list(data.get("seen") or [])
         self.last_scan = data.get("last_scan")
+        self.templates = {}
+        for key, value in (data.get("templates") or {}).items():
+            try:
+                self.templates[key] = check_template(key, value.get("subject"), value.get("body"))
+            except (TemplateError, AttributeError):
+                _LOGGER.warning("Ignoring a stored letter template that is no longer valid: %s", key)
         if self.live:
             self._forget_tests()
 
@@ -198,6 +218,7 @@ class Campaign:
                 "sent_log": self.sent_log,
                 "seen": self.seen,
                 "last_scan": self.last_scan,
+                "templates": self.templates,
             },
             2,
         )
@@ -205,7 +226,13 @@ class Campaign:
 
     async def async_flush(self) -> None:
         await self._store.async_save(
-            {"records": self.records, "sent_log": self.sent_log, "seen": self.seen, "last_scan": self.last_scan}
+            {
+                "records": self.records,
+                "sent_log": self.sent_log,
+                "seen": self.seen,
+                "last_scan": self.last_scan,
+                "templates": self.templates,
+            }
         )
 
     async def async_remove(self) -> None:
@@ -426,10 +453,12 @@ class Campaign:
             return None
         reminder = record.get("status") == ST_REMIND
         if reminder:
-            letter = reminder_letter(broker, self.person, self.country, record["ref"], record.get("sent_at"))
+            letter = reminder_letter(
+                broker, self.person, self.country, record["ref"], record.get("sent_at"), self.templates
+            )
         else:
             record["ref"] = new_ref()
-            letter = request_letter(broker, self.person, self.country, record["ref"])
+            letter = request_letter(broker, self.person, self.country, record["ref"], self.templates)
         try:
             await self._deliver(letter)
         except Exception as err:  # noqa: BLE001 - every failure is reported in the panel; the queue goes on later
@@ -613,13 +642,62 @@ class Campaign:
         record = self.records.get(broker_id, {})
         ref = str(record.get("ref") or "DI-XXXXXX")
         if kind == "request":
-            return request_letter(broker, self.person, self.country, ref)
+            return request_letter(broker, self.person, self.country, ref, self.templates)
         if kind == "reminder":
-            return reminder_letter(broker, self.person, self.country, ref, record.get("sent_at"))
+            return reminder_letter(broker, self.person, self.country, ref, record.get("sent_at"), self.templates)
         if kind == "complaint":
             lang = "de" if self.country in ("de", "at", "ch") else "en"
             return complaint_draft(broker, self.person, ref, record, lang)
         raise CampaignError(f"Unknown letter: {kind}")
+
+    # ------------------------------------------------------------ letter templates
+    def templates_view(self) -> list[dict[str, Any]]:
+        """Every template: the default, the user's own (or None) and the placeholders it may use."""
+        return [
+            {
+                "key": key,
+                "kind": key.split(".")[0],
+                "language": key.split(".")[1],
+                "default": DEFAULTS[key],
+                "custom": self.templates.get(key),
+                "placeholders": list(PLACEHOLDERS[key.split(".")[0]]),
+            }
+            for key in TEMPLATE_KEYS
+        ]
+
+    def set_template(self, key: str, subject: str, body: str) -> None:
+        self.templates[key] = check_template(key, subject, body)
+        self._save()
+
+    def reset_template(self, key: str) -> None:
+        if key not in DEFAULTS:
+            raise TemplateError("unknown_template", (key,))
+        if self.templates.pop(key, None) is not None:
+            self._save()
+
+    def preview_template(self, key: str, subject: str, body: str) -> Letter:
+        """The template applied to an example company (outside the EU for English: shows the Art. 3(2) paragraph)."""
+        cleaned = check_template(key, subject, body)
+        kind, lang = key.split(".")
+        broker = Broker(
+            id="example",
+            name="Beispiel Daten GmbH" if lang == "de" else "Example Data Inc.",
+            email="privacy@example.com",
+            webform="",
+            web="",
+            countries=("de",) if lang == "de" else ("us",),
+            region="eu" if lang == "de" else "us",
+            categories=("credit",) if kind == "access" else ("addresses",),
+            needs_id=False,
+            verified=True,
+            source="example",
+        )
+        country = "de" if lang == "de" else "other"
+        sent_at = "2027-01-04T12:00:00"
+        ref = "DI-ABC234"
+        if kind == "reminder":
+            return reminder_letter(broker, self.person, country, ref, sent_at, {key: cleaned})
+        return request_letter(broker, self.person, country, ref, {key: cleaned})
 
     def _fire(self, kind: str, broker_id: str | None) -> None:
         broker = self.catalog.get(broker_id) if broker_id else None

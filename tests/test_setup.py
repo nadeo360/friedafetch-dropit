@@ -188,3 +188,43 @@ async def test_two_accounts_in_the_panel(
     assert (await call(type=f"{DOMAIN}/round", entry_id=two.entry_id))["success"]
     assert two.runtime_data.campaign.counts().get("queued")
     assert not one.runtime_data.campaign.counts().get("queued")
+
+
+async def test_template_commands(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, sent: AsyncMock, inbox: AsyncMock
+) -> None:
+    core = await setup_core(hass)
+    entry = await setup_dropit(hass, core)
+    ws = await hass_ws_client(hass)
+
+    async def call(**msg: Any) -> dict[str, Any]:
+        await ws.send_json_auto_id(msg)
+        return await ws.receive_json()
+
+    listed = (await call(type=f"{DOMAIN}/templates"))["result"]["templates"]
+    assert len(listed) == 6 and all(t["custom"] is None for t in listed)
+    body = "Hallo {company},\n\n{identity}\n\n{name}"
+    bad = await call(type=f"{DOMAIN}/template_save", key="erasure.de", subject="X", body="ohne Angaben")
+    assert not bad["success"] and bad["error"]["code"] == "template_missing_placeholder"
+    assert bad["error"]["message"] == "identity"
+    preview = (await call(type=f"{DOMAIN}/template_preview", key="erasure.de", subject="X", body=body))["result"]
+    assert preview["subject"] == "X [DI-ABC234]" and "Beispiel Daten GmbH" in preview["body"]
+    en = await call(type=f"{DOMAIN}/template_preview", key="erasure.en", subject="X", body="{territorial}\n{identity}")
+    assert "Article 3(2)" in en["result"]["body"]  # the English example sits outside the EU
+    reminder = await call(
+        type=f"{DOMAIN}/template_preview", key="reminder.de", subject="Erinnerung", body="{sent_date}"
+    )
+    assert reminder["result"]["body"] == "04.01.2027"
+    saved = (await call(type=f"{DOMAIN}/template_save", key="erasure.de", subject="X", body=body))["result"]
+    assert next(t for t in saved["templates"] if t["key"] == "erasure.de")["custom"]["subject"] == "X"
+    campaign = entry.runtime_data.campaign
+    await campaign.async_flush()
+    # stored and read back (a stored template that is no longer valid is dropped)
+    campaign.templates["access.de"] = {"subject": "x", "body": "kein Block"}
+    await campaign.async_flush()
+    await campaign.async_load()
+    assert set(campaign.templates) == {"erasure.de"}
+    assert campaign.letter(next(iter(campaign.rows()))["id"]).subject  # letters still render
+    reset = (await call(type=f"{DOMAIN}/template_reset", key="erasure.de"))["result"]
+    assert all(t["custom"] is None for t in reset["templates"])
+    assert not (await call(type=f"{DOMAIN}/template_reset", key="nope"))["success"]

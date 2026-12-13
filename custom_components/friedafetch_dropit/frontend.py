@@ -14,6 +14,7 @@ from custom_components.friedafetch.schema import vol
 
 from .campaign import CampaignError
 from .const import DOMAIN, OUTCOMES
+from .letters import MAX_BODY, TEMPLATE_KEYS, TemplateError
 
 PANEL_URL_PATH = "frieda-drop-it"
 WEBCOMPONENT = "friedafetch-dropit-panel"
@@ -32,7 +33,18 @@ async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
     hass.data[DATA_FRONTEND] = True
     static_dir = Path(__file__).parent / "frontend"
     await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(static_dir), cache_headers=False)])
-    for command in (ws_state, ws_round, ws_push, ws_mark, ws_letter, ws_scan):
+    for command in (
+        ws_state,
+        ws_round,
+        ws_push,
+        ws_mark,
+        ws_letter,
+        ws_scan,
+        ws_templates,
+        ws_template_save,
+        ws_template_reset,
+        ws_template_preview,
+    ):
         websocket_api.async_register_command(hass, command)
     await panel_custom.async_register_panel(
         hass,
@@ -75,6 +87,9 @@ def _ws_errors(func):
             await func(hass, connection, msg)
         except CampaignError as err:
             connection.send_error(msg["id"], "dropit_error", str(err))
+        except TemplateError as err:
+            # the panel names the problem in its own language; the message carries the placeholders concerned
+            connection.send_error(msg["id"], f"template_{err.code}", ", ".join(err.names))
 
     wrapper.__name__ = func.__name__
     wrapper.__doc__ = func.__doc__
@@ -186,3 +201,80 @@ async def ws_scan(hass: HomeAssistant, connection: websocket_api.ActiveConnectio
     except Exception as err:  # noqa: BLE001 - shown to the user as is
         raise CampaignError(f"Could not look for replies: {err}") from err
     connection.send_result(msg["id"], {"changed": changed})
+
+
+_TEMPLATE_KEY = vol.In(TEMPLATE_KEYS)
+_TEXT = vol.All(str, vol.Length(max=MAX_BODY + 100))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/templates", vol.Optional("entry_id"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_templates(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The letter templates of this account: defaults, own wording, placeholders."""
+    campaign = _entry(hass, msg.get("entry_id"), fallback=True).runtime_data.campaign
+    connection.send_result(msg["id"], {"templates": campaign.templates_view()})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/template_save",
+        vol.Optional("entry_id"): str,
+        vol.Required("key"): _TEMPLATE_KEY,
+        vol.Required("subject"): _TEXT,
+        vol.Required("body"): _TEXT,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_template_save(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep the user's own wording for one kind of letter (checked first)."""
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    campaign.set_template(msg["key"], msg["subject"], msg["body"])
+    connection.send_result(msg["id"], {"templates": campaign.templates_view()})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/template_reset",
+        vol.Optional("entry_id"): str,
+        vol.Required("key"): _TEMPLATE_KEY,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_template_reset(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Back to the standard wording."""
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    campaign.reset_template(msg["key"])
+    connection.send_result(msg["id"], {"templates": campaign.templates_view()})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/template_preview",
+        vol.Optional("entry_id"): str,
+        vol.Required("key"): _TEMPLATE_KEY,
+        vol.Required("subject"): _TEXT,
+        vol.Required("body"): _TEXT,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_template_preview(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """The (unsaved) template applied to an example company and your details."""
+    campaign = _entry(hass, msg.get("entry_id"), fallback=True).runtime_data.campaign
+    letter = campaign.preview_template(msg["key"], msg["subject"], msg["body"])
+    connection.send_result(
+        msg["id"], {"to": letter.to, "subject": letter.subject, "body": letter.body, "language": letter.language}
+    )

@@ -82,6 +82,16 @@ const STYLE = `
   a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border-radius: 6px; text-decoration: none; }
   a.btn.secondary { color: var(--primary-color); border: 1px solid var(--primary-color); }
   .acts details.menu { align-self: center; position: relative; }
+  .tpl .tplsel { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tpl .fld { display: grid; gap: 6px; margin-top: 14px; font-size: 13px; color: var(--secondary-text-color); }
+  .tpl input[data-tpl], .tpl textarea[data-tpl] { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color, #f0f0f0); border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; box-sizing: border-box; width: 100%; }
+  .tpl textarea[data-tpl] { resize: vertical; min-height: 320px; line-height: 1.55; }
+  .tpl input[data-tpl]:focus, .tpl textarea[data-tpl]:focus { outline: none; border-color: var(--primary-color); }
+  .tpl .phs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+  .tpl .phs .lbl { font-size: 13px; color: var(--secondary-text-color); margin-right: 4px; }
+  .tpl button.chip.ph { display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-background-color, #f0f0f0); color: var(--primary-text-color); border: none; border-radius: 16px; padding: 4px 10px; font-size: 12.5px; min-height: 0; cursor: pointer; }
+  .tpl button.chip.ph code { font-size: 12px; color: var(--primary-color); }
+  .tpl button.chip.ph span { color: var(--secondary-text-color); }
   .toolbar select.account { margin-right: 10px; min-width: 0; max-width: min(280px, 45vw); }
   .acts details.menu .menu-list { left: 0; right: auto; }
   .hist { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
@@ -117,6 +127,7 @@ class DropItPanel extends HTMLElement {
     this._s = { loaded: false, data: null, error: null, busy: false, open: null, letter: null, confirm: null };
     this._f = { q: "", seg: "all", region: "" };
     this._pages = {};
+    this._t = { list: null, loading: false, kind: "erasure", lang: "de", drafts: {}, error: null, field: "body" }; // letter templates
   }
 
   set hass(hass) {
@@ -446,6 +457,117 @@ class DropItPanel extends HTMLElement {
     return `<section class="widget w-full"><div class="card"><div class="chead"><h2>${esc(t.tabTasks)}</h2><span class="muted">${rows.length}</span></div><ul class="tasks">${items}</ul></div></section>`;
   }
 
+  // ---------------------------------------------------------------- settings: letter templates
+  async _loadTemplates() {
+    if (this._t.loading) return;
+    this._t.loading = true;
+    try {
+      this._t.list = (await this._ws({ type: "friedafetch_dropit/templates" })).templates;
+      this._t.error = null;
+    } catch (err) {
+      this._t.error = err?.message || String(err);
+      this._t.list = [];
+    }
+    this._t.loading = false;
+    this._render();
+  }
+
+  _tplKey() {
+    return `${this._t.kind}.${this._t.lang}`;
+  }
+
+  _tplSaved(key) {
+    const item = (this._t.list || []).find((x) => x.key === key);
+    return item ? item.custom || item.default : null;
+  }
+
+  _tplCurrent(key) {
+    return this._t.drafts[key] || this._tplSaved(key);
+  }
+
+  _tplError(err) {
+    const t = this.t;
+    const code = String(err?.code || "");
+    const text = t[`tplErr_${code.replace(/^template_/, "")}`];
+    return text ? fmt(text, err.message || "") : err?.message || String(err);
+  }
+
+  _settings() {
+    const t = this.t;
+    const T = this._t;
+    if (!T.list) {
+      this._loadTemplates();
+      return `<section class="widget w-full"><div class="card"><p class="muted">${esc(t.loading)}</p></div></section>`;
+    }
+    const key = this._tplKey();
+    const item = T.list.find((x) => x.key === key);
+    if (!item) return `<section class="widget w-full"><div class="card"><div class="error">${esc(T.error || t.loading)}</div></div></section>`;
+    const cur = this._tplCurrent(key);
+    const saved = this._tplSaved(key);
+    const dirty = !!T.drafts[key] && (T.drafts[key].subject !== saved.subject || T.drafts[key].body !== saved.body);
+    const seg = (action, v, on, label, icon) =>
+      `<button class="seg ${on ? "on" : ""}" data-action="${action}" data-v="${v}" aria-pressed="${on}">${icon ? ico(icon) : ""}${esc(label)}</button>`;
+    const kinds = [
+      ["erasure", t.tplKind_erasure, "delete-sweep-outline"],
+      ["access", t.tplKind_access, "file-search-outline"],
+      ["reminder", t.tplKind_reminder, "bell-outline"],
+    ];
+    const custom = (k) => !!(T.list.find((x) => x.key === k) || {}).custom;
+    const state = item.custom ? `<span class="badge">${esc(t.tplCustom)}</span>` : `<span class="muted">${esc(t.tplStandard)}</span>`;
+    const chips = item.placeholders
+      .map((p) => `<button class="chip ph" data-action="tpl-insert" data-v="${esc(p)}"><code>{${esc(p)}}</code><span>${esc(t[`ph_${p}`] || "")}</span></button>`)
+      .join("");
+    return `
+      <section class="widget w-full"><div class="card tpl">
+        <div class="chead"><h2>${esc(t.tplTitle)}</h2>${state}</div>
+        <p class="muted" style="margin:0 0 12px">${esc(t.tplIntro)}</p>
+        <div class="tplsel">
+          <div class="segs" role="group" aria-label="${esc(t.tplKindLabel)}">${kinds
+            .map(([k, label, icon]) => seg("tpl-kind", k, T.kind === k, `${label}${custom(`${k}.de`) || custom(`${k}.en`) ? " •" : ""}`, icon))
+            .join("")}</div>
+          <div class="segs" role="group" aria-label="${esc(t.tplLangLabel)}">${seg("tpl-lang", "de", T.lang === "de", "Deutsch")}${seg("tpl-lang", "en", T.lang === "en", "English")}</div>
+        </div>
+        <p class="muted" style="margin:10px 0 0;font-size:13px">${esc(t[`tplWhen_${key}`] || "")}</p>
+        <label class="fld"><span>${esc(t.tplSubject)}</span><input type="text" data-tpl="subject" maxlength="300" value="${esc(cur.subject)}"></label>
+        <label class="fld"><span>${esc(t.tplBody)}</span><textarea data-tpl="body" rows="18" spellcheck="true">${esc(cur.body)}</textarea></label>
+        <div class="phs"><span class="lbl">${esc(t.tplInsert)}</span>${chips}</div>
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px">${esc(t.tplRefNote)}</p>
+        ${T.error ? `<div class="error" data-announce style="margin-top:12px">${esc(T.error)}</div>` : ""}
+        <div class="acts" style="margin-top:14px">
+          <button class="ib" data-action="tpl-save" ${this._s.busy ? "disabled" : ""}>${ico("content-save-outline")}${esc(t.tplSave)}</button>
+          <button class="secondary ib" data-action="tpl-preview">${ico("eye-outline")}${esc(t.tplPreview)}</button>
+          ${dirty ? `<button class="secondary ib" data-action="tpl-discard">${ico("undo")}${esc(t.tplDiscard)}</button>` : ""}
+          ${item.custom ? `<button class="secondary ib" data-action="tpl-reset">${ico("restore")}${esc(t.tplReset)}</button>` : ""}
+          ${dirty ? `<span class="muted" style="align-self:center;font-size:13px">${esc(t.tplUnsaved)}</span>` : ""}
+        </div>
+      </div></section>`;
+  }
+
+  _tplInput(el) {
+    const key = this._tplKey();
+    const cur = { ...this._tplCurrent(key) };
+    cur[el.dataset.tpl] = el.value;
+    this._t.drafts[key] = cur;
+    this._t.field = el.dataset.tpl;
+  }
+
+  _tplInsert(name) {
+    const field = this.shadowRoot.querySelector(`[data-tpl="${this._t.field || "body"}"]`) || this.shadowRoot.querySelector('[data-tpl="body"]');
+    if (!field) return;
+    const text = `{${name}}`;
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    field.setRangeText(text, start, end, "end");
+    field.focus();
+    this._tplInput(field);
+  }
+
+  async _tplSend(type, extra = {}) {
+    const key = this._tplKey();
+    const cur = this._tplCurrent(key);
+    return this._ws({ type: `friedafetch_dropit/${type}`, key, subject: cur.subject, body: cur.body, ...extra });
+  }
+
   _letterModal() {
     const l = this._s.letter;
     if (!l) return "";
@@ -456,7 +578,7 @@ class DropItPanel extends HTMLElement {
         <div class="modal-head"><span class="modal-icon">${ico(complaint ? "gavel" : "file-document-outline")}</span><h3 id="letter-title">${esc(l.name)}</h3></div>
         ${complaint ? `<p class="modal-note">${esc(t.complaintNote)}</p>` : ""}
         <dl class="meta">${l.to ? `<dt>${esc(t.letterTo)}</dt><dd>${esc(l.to)}</dd>` : ""}<dt>${esc(t.letterSubject)}</dt><dd>${esc(l.subject)}</dd></dl>
-        ${!complaint && !this._s.data.summary.live ? `<p class="muted" style="margin:6px 0 0;font-size:12px">${esc(t.letterTest)}</p>` : ""}
+        ${l.kind === "preview" ? `<p class="muted" style="margin:6px 0 0;font-size:12px">${esc(t.tplPreviewNote)}</p>` : !complaint && !this._s.data.summary.live ? `<p class="muted" style="margin:6px 0 0;font-size:12px">${esc(t.letterTest)}</p>` : ""}
         <pre>${esc(l.body)}</pre>
         <div class="modal-actions"><button class="secondary ib" data-action="letter-copy">${ico("content-copy")}${esc(t.copy)}</button><button data-action="letter-close">${esc(t.close)}</button></div>
       </div>`;
@@ -470,12 +592,24 @@ class DropItPanel extends HTMLElement {
       { id: "overview", label: t.tabOverview, icon: "view-dashboard-outline" },
       { id: "brokers", label: t.tabBrokers, icon: "domain" },
       { id: "tasks", label: t.tabTasks, icon: "clipboard-list-outline", badge: todo || "", badgeLabel: String(todo) },
+      { id: "settings", label: t.tabSettings, icon: "cog-outline" },
     ];
   }
 
   _render() {
     if (!W) return;
+    // a redraw (also the one every 30 s) must not lose the caret in the template editor
+    const active = this.shadowRoot.activeElement;
+    const field = active?.dataset?.tpl ? [active.dataset.tpl, active.selectionStart, active.selectionEnd, active.scrollTop] : null;
     W.keepScroll(this, () => W.keepFocus(this.shadowRoot, () => this._draw()));
+    if (field) {
+      const el = this.shadowRoot.querySelector(`[data-tpl="${field[0]}"]`);
+      if (el) {
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(field[1], field[2]);
+        el.scrollTop = field[3];
+      }
+    }
   }
 
   _draw() {
@@ -487,7 +621,7 @@ class DropItPanel extends HTMLElement {
     if (!s.loaded) body = `<p class="muted">${esc(t.loading)}</p>`;
     else if (!d) body = `<div class="card"><p>${esc(s.error || t.notSetUp)}</p></div>`;
     else {
-      const content = { overview: () => this._overview(), brokers: () => this._brokers(), tasks: () => this._tasks() }[tab] || (() => this._overview());
+      const content = { overview: () => this._overview(), brokers: () => this._brokers(), tasks: () => this._tasks(), settings: () => this._settings() }[tab] || (() => this._overview());
       body = `${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._notes()}${content()}`;
     }
     const mode = d ? `<span class="mode ${d.summary.live ? "live" : "test"}">${esc(d.summary.live ? t.liveMode : t.testMode)}</span>` : "";
@@ -515,6 +649,8 @@ class DropItPanel extends HTMLElement {
       this._pages.brokers = 0;
       this._render();
     });
+    root.querySelectorAll("[data-tpl]").forEach((el) => el.addEventListener("input", () => this._tplInput(el)));
+    root.querySelectorAll("[data-tpl]").forEach((el) => el.addEventListener("focus", () => (this._t.field = el.dataset.tpl)));
     root.querySelector('select[data-filter="account"]')?.addEventListener("change", (ev) => this._account(ev.target.value));
     root.querySelector('select[data-filter="region"]')?.addEventListener("change", (ev) => {
       this._f.region = ev.target.value;
@@ -530,6 +666,7 @@ class DropItPanel extends HTMLElement {
     this._layout.setOpt("account", "entry", id);
     this._s.open = null;
     this._pages.brokers = 0;
+    this._t = { ...this._t, list: null, drafts: {}, error: null };
     this._load();
   }
 
@@ -538,6 +675,43 @@ class DropItPanel extends HTMLElement {
     const a = el.dataset.action;
     const id = el.dataset.id;
     el.closest("details.menu")?.removeAttribute("open");
+    if (a === "tpl-kind" || a === "tpl-lang") {
+      this._t[a === "tpl-kind" ? "kind" : "lang"] = el.dataset.v;
+      this._t.error = null;
+      return this._render();
+    }
+    if (a === "tpl-insert") return this._tplInsert(el.dataset.v);
+    if (a === "tpl-discard") {
+      delete this._t.drafts[this._tplKey()];
+      this._t.error = null;
+      return this._render();
+    }
+    if (a === "tpl-save" || a === "tpl-preview") {
+      try {
+        if (a === "tpl-save") {
+          this._s.busy = true;
+          this._t.list = (await this._tplSend("template_save")).templates;
+          delete this._t.drafts[this._tplKey()];
+          W.toast(this, t.tplSaved);
+        } else {
+          const l = await this._tplSend("template_preview");
+          this._s.letter = { ...l, kind: "preview", name: t.tplPreviewTitle };
+        }
+        this._t.error = null;
+      } catch (err) {
+        this._t.error = this._tplError(err);
+      }
+      this._s.busy = false;
+      this._render();
+      if (this._s.letter) this.shadowRoot.querySelector(".modal.letter button[data-action='letter-close']")?.focus();
+      return;
+    }
+    if (a === "tpl-reset") {
+      this._s.confirm = { title: t.tplResetTitle, text: t.tplResetText, ok: t.tplReset, icon: "restore", id: this._tplKey(), kind: "tpl-reset" };
+      this._render();
+      this.shadowRoot.querySelector("[data-action='confirm-no']:not(.modal-backdrop)")?.focus();
+      return;
+    }
     if (a === "seg") {
       this._f.seg = el.dataset.v;
       this._pages.brokers = 0;
@@ -598,7 +772,19 @@ class DropItPanel extends HTMLElement {
     }
     if (a === "confirm-yes") {
       const target = this._s.confirm?.id;
+      const kind = this._s.confirm?.kind;
       this._s.confirm = null;
+      if (kind === "tpl-reset") {
+        try {
+          this._t.list = (await this._ws({ type: "friedafetch_dropit/template_reset", key: target })).templates;
+          delete this._t.drafts[target];
+          this._t.error = null;
+          W.toast(this, t.tplResetDone);
+        } catch (err) {
+          this._t.error = this._tplError(err);
+        }
+        return this._render();
+      }
       return this._do({ type: "friedafetch_dropit/mark", broker: target, action: "exclude" });
     }
   }
