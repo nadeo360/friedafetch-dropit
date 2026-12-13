@@ -111,8 +111,18 @@ class FakeMail:
     async def async_search(self, mailbox: str = "INBOX", **_: Any) -> list[dict[str, Any]]:
         return [m for m in self.inbox if m.get("mailbox", "INBOX") == mailbox]
 
-    async def async_special_mailbox(self, special: str) -> str | None:
-        return "Junk" if special == "junk" else None
+    folders = [
+        {"name": "INBOX", "special_use": None, "virtual": False},
+        {"name": "Junk", "special_use": "junk", "virtual": False},
+        {"name": "Deleted Messages", "special_use": "trash", "virtual": False},
+        {"name": "Sent Messages", "special_use": "sent", "virtual": False},
+        {"name": "Drafts", "special_use": "drafts", "virtual": False},
+        {"name": "Notes", "special_use": None, "virtual": False},
+        {"name": "Shop", "special_use": None, "virtual": False},
+    ]
+
+    async def async_mailboxes(self) -> list[dict[str, Any]]:
+        return self.folders
 
     async def async_get_message(self, mailbox: str, uid: int, **_: Any) -> dict[str, Any]:
         return {"body": self.bodies.get(uid, "")}

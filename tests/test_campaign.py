@@ -174,13 +174,39 @@ async def test_replies_and_bounces_in_the_spam_folder_count(hass: HomeAssistant,
     assert c.status("ca-1") == "failed"
 
 
+async def test_replies_in_trash_and_own_folders_count_but_not_sent_mail(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    mail.reply(1, "privacy@adtech.example", "Re: your request", mailbox="Deleted Messages")
+    mail.reply(2, "datenschutz@acme.example", "AW: Antrag", mailbox="Shop")  # moved there by an inbox rule
+    mail.reply(3, "privacy@peoplefinder.example", "Re", mailbox="Sent Messages")  # sent mail is never read
+    assert await c._scan_mailboxes() == ["INBOX", "Junk", "Deleted Messages", "Shop"]
+    assert await c.async_scan(NOON + timedelta(days=1)) == 2
+    assert c.records["da-adtech"]["reply"]["mailbox"] == "Deleted Messages"
+
+
+async def test_with_an_all_mail_folder_only_that_spam_and_trash(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    mail.folders = [
+        {"name": "INBOX", "special_use": None, "virtual": False},
+        {"name": "[Gmail]/All Mail", "special_use": "all", "virtual": True},
+        {"name": "[Gmail]/Spam", "special_use": "junk", "virtual": False},
+        {"name": "[Gmail]/Trash", "special_use": "trash", "virtual": False},
+        {"name": "Label", "special_use": None, "virtual": False},
+    ]
+    c = make(hass, catalog, mail)
+    assert await c._scan_mailboxes() == ["[Gmail]/All Mail", "[Gmail]/Spam", "[Gmail]/Trash"]
+
+
 async def test_without_a_spam_folder_the_inbox_alone(hass: HomeAssistant, catalog: Catalog) -> None:
     mail = FakeMail()
 
-    async def broken(special: str) -> str | None:
+    async def broken() -> list[dict[str, Any]]:
         raise RuntimeError("LIST failed")
 
-    mail.async_special_mailbox = broken  # type: ignore[method-assign]
+    mail.async_mailboxes = broken  # type: ignore[method-assign,assignment]
     c = make(hass, catalog, mail)
     c.start_round(NOON)
     await send_all(c, NOON)

@@ -48,7 +48,8 @@ Frieda connects to. No second password is needed.
 4. **Deadlines.** After one month without an answer (Article 12(3) GDPR) a reminder with a further 14 days goes out.
    If that is not answered either, a complaint draft for the supervisory authority is ready. You lodge it yourself;
    Drop It never sends complaints.
-5. **Replies.** Every 30 minutes Drop It looks into the inbox and the spam folder (ticket systems often land there): it recognises replies by the reference in the subject or
+5. **Replies.** Every 30 minutes Drop It looks into every folder – inbox, spam, trash and own folders rules move
+   mail into; not sent mail, drafts and the outbox (at Gmail, "All Mail", spam and trash are enough): it recognises replies by the reference in the subject or
    by the company's domain, and bounces by the reference in the returned letter. Only sender and subject are read;
    Drop It opens the content only of bounces, to find the reference.
 6. **Repeat.** Many brokers buy data again. Settled companies automatically get a new letter after 6 months

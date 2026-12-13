@@ -49,7 +49,9 @@ Anbieter, den Frieda anbindet. Ein zweites Passwort ist nicht nötig.
 4. **Fristen.** Nach einem Monat ohne Antwort (Art. 12 Abs. 3 DSGVO) geht eine Erinnerung mit 14 Tagen Nachfrist
    hinaus. Bleibt auch die ohne Antwort, steht ein Beschwerde-Entwurf für die Aufsichtsbehörde bereit. Den schickst
    du selbst ab, Drop It versendet nie Beschwerden.
-5. **Antworten.** Alle 30 Minuten sieht Drop It im Posteingang und im Spam-Ordner nach (Ticketsysteme landen oft dort): Antworten erkennt es am Zeichen im Betreff oder
+5. **Antworten.** Alle 30 Minuten sieht Drop It in allen Ordnern nach – Posteingang, Spam, Papierkorb und
+   eigene Ordner, in die Regeln Mails verschieben; nicht in Gesendet, Entwürfe und Ausgang (bei Gmail genügen „Alle
+   Nachrichten“, Spam und Papierkorb): Antworten erkennt es am Zeichen im Betreff oder
    an der Domain der Firma, Rückläufer am Zeichen im zurückgekommenen Brief. Gelesen werden nur Absender und
    Betreff; den Inhalt öffnet Drop It nur bei Rückläufern, um das Zeichen zu finden.
 6. **Wiederholen.** Viele Händler kaufen Daten nach. Erledigte Firmen bekommen nach 6 Monaten (einstellbar, 0 = nie)

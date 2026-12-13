@@ -40,7 +40,7 @@ Drop It writes formal letters in the user's name to several hundred companies. T
   company needs to find the data. No date of birth, no ID document. The person's details are stored in the config
   entry's options (like every Home Assistant credential, in `.storage`), the requests in
   `.storage/friedafetch_dropit.<entry>` (written with private permissions). Removing the entry removes both.
-- **Reading mail.** The reply scan reads sender and subject of recent messages in the inbox and the spam folder (Frieda's search), never the
+- **Reading mail.** The reply scan reads sender and subject of recent messages in the account's folders except sent mail, drafts and the outbox (Frieda's search), never the
   content – except for bounces from `mailer-daemon`/`postmaster`, whose text is searched for the reference. Subjects of
   replies are stored (at most 200 characters) and shown escaped in the panel; Frieda's injection check marks
   suspicious ones.
@@ -119,7 +119,7 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
   eine Firma zum Finden der Daten braucht. Kein Geburtsdatum, kein Ausweis. Deine Angaben liegen in den Optionen des
   Eintrags (wie alle Zugangsdaten in Home Assistant in `.storage`), die Anträge in
   `.storage/friedafetch_dropit.<eintrag>` (mit privaten Dateirechten). Das Entfernen des Eintrags entfernt beides.
-- **Mail lesen.** Die Suche nach Antworten liest Absender und Betreff neuer Mails im Posteingang und im Spam-Ordner (Friedas Suche), nie
+- **Mail lesen.** Die Suche nach Antworten liest Absender und Betreff neuer Mails in den Ordnern des Kontos außer Gesendet, Entwürfe und Ausgang (Friedas Suche), nie
   den Inhalt – außer bei Rückläufern von `mailer-daemon`/`postmaster`, deren Text nach dem Zeichen durchsucht wird.
   Betreffs von Antworten werden gespeichert (höchstens 200 Zeichen) und im Panel maskiert angezeigt; Friedas
   Injection-Prüfung markiert verdächtige.

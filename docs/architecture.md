@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.2.2 (December 2026), Frieda 3.0.1.
+[arc42](https://arc42.org) template. Status: Drop It 0.2.3 (December 2026), Frieda 3.0.1.
 
 ---
 
@@ -139,7 +139,8 @@ The user sets `action` when the company needs something from them. `failed` also
 
 ### 6.2 Replies and bounces
 
-1. Every 30 minutes (and 2 minutes after start) `async_scan` searches the inbox and the spam folder (`async_special_mailbox("junk")`) since the oldest open request (at most
+1. Every 30 minutes (and 2 minutes after start) `async_scan` searches every folder of `async_mailboxes()` except sent mail, drafts, the outbox and notes (with an "all mail"
+   folder: that one, spam and trash; at most 60 folders) since the oldest open request (at most
    100 hits).
 2. The user's own addresses are skipped (test letters). A reference in the subject or the company's domain (also a
    subdomain) matches the mail → `answered`, event `reply`.

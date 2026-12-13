@@ -82,6 +82,9 @@ MAX_ATTEMPTS = 3  # a letter that fails this often is marked failed
 PAUSE_AFTER_ERROR = timedelta(minutes=30)
 MIN_GAP = timedelta(minutes=2)  # never two letters closer together, even when the user pushes single brokers
 SCAN_LIMIT = 100
+SKIP_SPECIAL = frozenset({"sent", "drafts", "flagged", "important"})  # own mail or views of other folders
+SKIP_FOLDERS = frozenset({"Outbox", "Notes", "Sent", "Sent Messages", "Gesendet", "Drafts", "Entwürfe"})
+MAX_SCAN_FOLDERS = 60  # one search per folder and scan; enough for any real mailbox
 BOUNCE_SENDERS = ("mailer-daemon", "postmaster", "mail-daemon")
 # a reply may still come after the reminder or after the user asked for an identity check
 REPLY_STATUSES = (*OPEN, ST_OVERDUE, ST_ACTION)
@@ -535,7 +538,7 @@ class Campaign:
             for mailbox in await self._scan_mailboxes():
                 try:
                     found = await self.mail.async_search(mailbox, since=since, limit=SCAN_LIMIT)
-                except Exception as err:  # noqa: BLE001 - the spam folder must never stop the inbox scan
+                except Exception as err:  # noqa: BLE001 - another folder must never stop the inbox scan
                     if mailbox == "INBOX":
                         raise
                     _LOGGER.debug("Could not search %s: %s", mailbox, err)
@@ -588,19 +591,31 @@ class Campaign:
             return changed
 
     async def _scan_mailboxes(self) -> list[str]:
-        """The inbox and the spam folder: providers often file the companies' answers (ticket systems, notices in
-        English) as spam, and many bounces land there too."""
-        boxes = ["INBOX"]
+        """Every folder a reply may end up in: the companies' answers come from ticket systems the provider often files
+        as spam, the user may delete or archive one, and inbox rules (Frieda Postfach) move mail into folders. Left
+        out: sent mail, drafts, the outbox and iCloud's notes. Where the provider has a folder with all mail (Gmail),
+        that one plus spam and trash cover everything without searching each label."""
         mail: Any = self.mail
-        if hasattr(mail, "async_special_mailbox"):
-            try:
-                junk = await mail.async_special_mailbox("junk")
-            except Exception as err:  # noqa: BLE001 - without a folder list, the inbox alone
-                _LOGGER.debug("Could not find the spam folder: %s", err)
-                junk = None
-            if junk and junk not in boxes:
-                boxes.append(junk)
-        return boxes
+        if not hasattr(mail, "async_mailboxes"):
+            return ["INBOX"]
+        try:
+            boxes = await mail.async_mailboxes()
+        except Exception as err:  # noqa: BLE001 - without a folder list, the inbox alone
+            _LOGGER.debug("Could not list the folders: %s", err)
+            return ["INBOX"]
+        everything = next((b["name"] for b in boxes if b.get("special_use") == "all"), None)
+        if everything:
+            wanted = [everything] + [b["name"] for b in boxes if b.get("special_use") in ("junk", "trash")]
+        else:
+            wanted = ["INBOX"] + [
+                b["name"]
+                for b in boxes
+                if b.get("name") != "INBOX"
+                and not b.get("virtual")
+                and b.get("special_use") not in SKIP_SPECIAL
+                and str(b.get("name")) not in SKIP_FOLDERS
+            ]
+        return list(dict.fromkeys(wanted))[:MAX_SCAN_FOLDERS]
 
     async def _bounce(self, summary: dict[str, Any], by_ref: dict[str, str], now: datetime) -> int:
         try:
