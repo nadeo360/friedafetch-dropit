@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.1.1 (local test version, December 2026), Frieda 2.0.35.
+[arc42](https://arc42.org) template. Status: Drop It 0.2.0 (local test version, December 2026), Frieda 2.0.35.
 
 ---
 
@@ -84,8 +84,9 @@ Home Assistant:
 - **One state machine per company** (`campaign.py`), driven by two timers: every 3 minutes deadlines and at most one
   letter, every 30 minutes the search for replies.
 - **Safe by default:** test mode, confirmation, daily limit, sending window, fixed recipients.
-- **The list as source code:** `data/brokers.json` is built by a script and checked in; at run time Drop It downloads
-  nothing.
+- **The list as source code, updates only with consent:** `data/brokers.json` is built by a script and checked in. In
+  the panel the user can have the list rebuilt by the same rules; it applies only once they accept the changes
+  shown.
 
 ## 5. Building block view
 
@@ -96,7 +97,9 @@ custom_components/friedafetch_dropit/
 ├── __init__.py      setup, attaching to Frieda, timers, action start_round
 ├── campaign.py      state machine, queue, sending, deadlines, replies, decisions
 ├── catalog.py       load and filter the company list (region, country, credit agencies)
-├── letters.py       letters: erasure/access, reminder, complaint; reference DI-XXXXXX
+├── catalog_build.py build the list from its sources (stdlib only; also used by the script)
+├── catalog_update.py update: download, compare, apply after consent; the stored list
+├── letters.py       letters as templates with placeholders (erasure/access, reminder), complaint; reference
 ├── config_flow.py   setup (account, person) and options (person, companies, sending)
 ├── sensor.py        counters: open, to do, settled, queue
 ├── button.py        "Drop it!" – start a round
@@ -153,6 +156,22 @@ The options require the check box; the entry then reloads, `async_load` sees `li
 at once unless the block, the hours, the daily limit or the two-minute gap hold it back. The answer says whether the
 letter went out or what it waits for. Running requests and excluded companies are refused.
 
+### 6.5 An own letter template
+
+The *Settings* tab loads the templates (`friedafetch_dropit/templates`), shows the standard or the own version and sends
+changes to `template_preview` (example company, nothing stored) or `template_save`. `check_template` checks
+placeholders, the required block and the length; the template lives in the account's store and applies to every
+following letter.
+
+### 6.6 Updating the company list
+
+1. `catalog_check` downloads the datenanfragen.de archive and the CPPA registry CSV (at most 20 MB each), reads only
+   `companies/*.json` in memory, builds the list with `catalog_build` and compares: new, dropped, changed addresses.
+   Fewer than 300 companies count as a fault. The result waits in memory.
+2. `catalog_apply` applies it: companies with requests are carried over from the old list, the list is stored in
+   `.storage/friedafetch_dropit.catalog` and handed to every account (`use_catalog`).
+3. At start the stored list is used unless it is older than the shipped one.
+
 ## 7. Deployment view
 
 One folder `custom_components/friedafetch_dropit` next to `friedafetch` in `/config`. Data: options in the config
@@ -168,7 +187,8 @@ admins only, diagnostics without personal data, Frieda's read-only mode is respe
 
 ### 8.2 Persistence
 
-`Store` (version 1, private) with `records`, `sent_log` (last 24 h), `seen`, `last_scan`; delayed saving (2 s), saved at
+`Store` per account (version 1, private) with `records`, `sent_log` (last 24 h), `seen`, `last_scan`, `templates`;
+plus a shared store `friedafetch_dropit.catalog` with the applied list and the date of the last check; delayed saving (2 s), saved at
 once when unloading. At most 30 history entries per request.
 
 ### 8.3 Error handling
@@ -204,6 +224,9 @@ Ruff with the bandit rules; coverage floors in `pyproject.toml`.
 | ADR-6 | Complaints only as drafts | Authorities have their own forms; the decision stays with the user |
 | ADR-7 | Matching by the reference in the subject, else by domain | Robust without analysing content; replies usually keep the subject |
 | ADR-8 | No date of birth, no ID document | Data minimisation; requests for more become a task for the user |
+| ADR-9 | Templates with an own placeholder substitution instead of `str.format` or Jinja | No code runs from user text; six fixed placeholders are enough |
+| ADR-10 | List update in the panel, but only with the changes shown and the user's consent | Current data without a new release; recipients never change unnoticed |
+| ADR-11 | One entry per Frieda account, chosen in the panel by a dropdown | Separate persons, limits and templates; changing commands never fall back to another account |
 
 ## 10. Quality requirements
 

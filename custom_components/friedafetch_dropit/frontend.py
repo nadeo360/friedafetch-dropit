@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 
 from custom_components.friedafetch.schema import vol
 
+from . import catalog_update
 from .campaign import CampaignError
 from .const import DOMAIN, OUTCOMES
 from .letters import MAX_BODY, TEMPLATE_KEYS, TemplateError
@@ -44,6 +45,10 @@ async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
         ws_template_save,
         ws_template_reset,
         ws_template_preview,
+        ws_catalog,
+        ws_catalog_check,
+        ws_catalog_apply,
+        ws_catalog_discard,
     ):
         websocket_api.async_register_command(hass, command)
     await panel_custom.async_register_panel(
@@ -87,6 +92,8 @@ def _ws_errors(func):
             await func(hass, connection, msg)
         except CampaignError as err:
             connection.send_error(msg["id"], "dropit_error", str(err))
+        except catalog_update.CatalogUpdateError as err:
+            connection.send_error(msg["id"], f"catalog_{err.code}", err.detail[:300])
         except TemplateError as err:
             # the panel names the problem in its own language; the message carries the placeholders concerned
             connection.send_error(msg["id"], f"template_{err.code}", ", ".join(err.names))
@@ -278,3 +285,46 @@ async def ws_template_preview(
     connection.send_result(
         msg["id"], {"to": letter.to, "subject": letter.subject, "body": letter.body, "language": letter.language}
     )
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/catalog"})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_catalog(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Which broker list is in use, when it was last checked, and an update waiting for a decision."""
+    connection.send_result(msg["id"], catalog_update.info(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/catalog_check"})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_catalog_check(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Download both sources and show what would change (nothing is applied yet)."""
+    result = await catalog_update.async_check(hass)
+    connection.send_result(msg["id"], {**catalog_update.info(hass), "result": result})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/catalog_apply"})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_catalog_apply(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Use the checked list from now on, for every Drop It account."""
+    connection.send_result(msg["id"], await catalog_update.async_apply(hass))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/catalog_discard"})
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_catalog_discard(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Forget the checked list; the current one stays."""
+    connection.send_result(msg["id"], catalog_update.discard(hass))

@@ -73,16 +73,28 @@ hat.
 
 ## Panel
 
-In der Seitenleiste erscheint **Frieda Drop It!** (nur für Admins), gebaut mit der Frieda-Design-Bibliothek:
+In der Seitenleiste erscheint **Frieda Drop It!** (nur für Admins), gebaut mit der Frieda-Design-Bibliothek. Hast du
+Drop It für mehrere Frieda-Konten eingerichtet (je Konto ein Eintrag), wählst du das Konto oben rechts im Dropdown.
 
-- **Übersicht:** Stand als Ring-Diagramm, Kennzahlen, Schaltfläche *Aus! – Runde starten*, *Nach Antworten suchen*
-  und die nächsten Fristen.
+- **Übersicht:** Stand als Ring-Diagramm, Kennzahlen, Schaltfläche *Aus! – Runde starten*, *Nach Antworten suchen*,
+  die **Warteschlange** in der Reihenfolge, in der die Briefe rausgehen (mit dem Grund, falls gerade nichts geht),
+  und die nächsten **Fristen**.
 - **Firmen:** alle Firmen mit Suche, Filter nach Stand und Region und aufklappbaren Zeilen mit Verlauf. Dort siehst
   du jeden Brief als Vorschau, hältst das Ergebnis fest (*Daten gelöscht*, *Keine Daten*, *Abgelehnt*), setzt zurück
   oder schließt eine Firma aus. *Jetzt senden* stellt eine einzelne Firma ganz nach vorn und schickt ihren Brief
   sofort, soweit Tageslimit, Versandzeit und die zwei Minuten Abstand zwischen zwei Briefen es erlauben; sonst geht
   er als Erstes raus, sobald sie es tun. Gut, um den Testmodus mit einem Brief statt einer ganzen Runde auszuprobieren.
 - **Aufgaben:** was Drop It nicht allein kann: Antworten prüfen, Webformulare, Identitätsnachweise, Beschwerden.
+- **Einstellungen:**
+  - **Briefvorlagen:** Betreff und Text von Löschantrag, Auskunft und Erinnerung, jeweils Deutsch und Englisch, je
+    Konto anpassbar. Platzhalter wie `{company}`, `{name}`, `{identity}` (Name, Anschriften, Mailadressen),
+    `{territorial}` (Hinweis auf Art. 3 Abs. 2 DSGVO für Firmen außerhalb der EU), `{ref}` und `{sent_date}` fügst
+    du per Klick ein. `{identity}` muss in Anträgen bleiben; das Zeichen `[DI-…]` hängt Drop It immer an den
+    Betreff. Die Vorschau zeigt den Brief an eine Beispielfirma mit deinen Angaben. *Standard wiederherstellen*
+    holt den mitgelieferten Text zurück.
+  - **Firmenliste:** Stand, Anzahl, Herkunft und letzte Prüfung. *Auf Aktualisierung prüfen* lädt beide Quellen neu,
+    baut die Liste nach denselben Regeln und zeigt, was neu ist, was entfällt und welche Adressen sich ändern.
+    Erst *Übernehmen* macht sie gültig, für alle Konten. Firmen mit laufendem Antrag bleiben immer erhalten.
 
 ## Entitäten und Ereignisse
 

@@ -21,6 +21,9 @@ Not used, because their licence (CC BY-NC-SA 4.0) would bind the whole list: the
 The list reflects its sources at the date in its `version` field. Companies change their contacts; a request may
 bounce or reach the wrong department. Check the letters before switching off test mode.
 
+The update in the panel (*Settings → Company list*) downloads the same two sources and builds the list with the same
+rules; it is stored in Home Assistant's `.storage` once the user applies it.
+
 ## No legal advice, no warranty
 
 Drop It sends requests based on the GDPR in the user's name. It is not legal advice and does not replace it. Whether a
@@ -56,6 +59,9 @@ Nicht verwendet, weil ihre Lizenz (CC BY-NC-SA 4.0) die ganze Liste binden würd
 
 Die Liste gibt den Stand ihrer Quellen zum Datum im Feld `version` wieder. Firmen ändern ihre Kontakte; ein Antrag kann
 zurückkommen oder bei der falschen Stelle landen. Prüfe die Briefe, bevor du den Testmodus ausschaltest.
+
+Die Aktualisierung im Panel (*Einstellungen → Firmenliste*) lädt dieselben beiden Quellen und baut die Liste nach
+denselben Regeln; übernimmt der Nutzer sie, liegt sie in Home Assistants `.storage`.
 
 ## Keine Rechtsberatung, keine Gewährleistung
 

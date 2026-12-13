@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.1.1 (lokale Testversion, Dezember 2026), Frieda 2.0.35.
+[arc42](https://arc42.org). Stand: Drop It 0.2.0 (lokale Testversion, Dezember 2026), Frieda 2.0.35.
 
 ---
 
@@ -84,8 +84,9 @@ eigenen Home Assistant:
 - **Eine Zustandsmaschine je Firma** (`campaign.py`), getaktet von zwei Zeitgebern: alle 3 Minuten Fristen und
   höchstens ein Brief, alle 30 Minuten die Suche nach Antworten.
 - **Sicherheit durch Voreinstellung:** Testmodus, Bestätigung, Tageslimit, Versandfenster, feste Empfänger.
-- **Liste als Quellcode:** `data/brokers.json` wird von einem Skript gebaut und eingecheckt; zur Laufzeit lädt Drop It
-  nichts nach.
+- **Liste als Quellcode, Aktualisierung nur mit Zustimmung:** `data/brokers.json` wird von einem Skript gebaut und
+  eingecheckt. Im Panel kann der Nutzer die Liste nach denselben Regeln neu bauen lassen; sie gilt erst, wenn er die
+  angezeigten Änderungen übernimmt.
 
 ## 5. Bausteinsicht
 
@@ -96,7 +97,9 @@ custom_components/friedafetch_dropit/
 ├── __init__.py      Einrichtung, Anbindung an Frieda, Zeitgeber, Aktion start_round
 ├── campaign.py      Zustandsmaschine, Warteschlange, Versand, Fristen, Antworten, Entscheidungen
 ├── catalog.py       Firmenliste laden und filtern (Region, Land, Auskunfteien)
-├── letters.py       Briefe: Löschung/Auskunft, Erinnerung, Beschwerde; Zeichen DI-XXXXXX
+├── catalog_build.py Liste aus den Quellen bauen (nur Standardbibliothek; auch vom Skript genutzt)
+├── catalog_update.py Aktualisierung: laden, vergleichen, nach Zustimmung übernehmen; gespeicherte Liste
+├── letters.py       Briefe als Vorlagen mit Platzhaltern (Löschung/Auskunft, Erinnerung), Beschwerde; Zeichen
 ├── config_flow.py   Einrichtung (Konto, Person) und Optionen (Person, Firmen, Versand)
 ├── sensor.py        Zähler: offen, zu erledigen, erledigt, Warteschlange
 ├── button.py        „Aus!“ – Runde starten
@@ -153,6 +156,21 @@ Datensätze mit `test=true` samt Versandzähler.
 einen Versandschritt aus, außer Sperre, Uhrzeit, Tageslimit oder die zwei Minuten Abstand halten ihn auf. Die Antwort
 sagt, ob der Brief raus ist oder worauf er wartet. Laufende Anträge und ausgeschlossene Firmen werden abgewiesen.
 
+### 6.5 Eigene Briefvorlage
+
+Der Reiter *Einstellungen* lädt die Vorlagen (`friedafetch_dropit/templates`), zeigt Standard oder eigene Fassung und
+schickt Änderungen an `template_preview` (Beispielfirma, nichts gespeichert) oder `template_save`. `check_template`
+prüft Platzhalter, Pflichtblock und Länge; die Vorlage liegt im Store des Kontos und gilt für alle folgenden Briefe.
+
+### 6.6 Firmenliste aktualisieren
+
+1. `catalog_check` lädt das Archiv von datenanfragen.de und die CSV des CPPA-Registers (je höchstens 20 MB), liest im
+   Speicher nur `companies/*.json`, baut die Liste mit `catalog_build` und vergleicht: neu, entfallen, geänderte
+   Adressen. Weniger als 300 Firmen gelten als Fehler. Das Ergebnis wartet im Speicher.
+2. `catalog_apply` übernimmt es: Firmen mit Anträgen aus der alten Liste werden mitgenommen, die Liste wird in
+   `.storage/friedafetch_dropit.catalog` gespeichert und allen Konten gegeben (`use_catalog`).
+3. Beim Start gilt die gespeicherte Liste, wenn sie nicht älter ist als die mitgelieferte.
+
 ## 7. Verteilungssicht
 
 Ein Ordner `custom_components/friedafetch_dropit` neben `friedafetch` in `/config`. Daten: Optionen im
@@ -168,7 +186,8 @@ Nutzerkonten, nur Admins, Diagnose ohne Personendaten, Friedas Schreibschutz wir
 
 ### 8.2 Persistenz
 
-`Store` (Version 1, privat) mit `records`, `sent_log` (letzte 24 h), `seen`, `last_scan`; verzögertes Speichern (2 s),
+`Store` je Konto (Version 1, privat) mit `records`, `sent_log` (letzte 24 h), `seen`, `last_scan`, `templates`;
+dazu ein gemeinsamer Store `friedafetch_dropit.catalog` mit übernommener Liste und Prüfdatum; verzögertes Speichern (2 s),
 sofortiges Speichern beim Entladen. Je Antrag höchstens 30 Verlaufseinträge.
 
 ### 8.3 Fehlerbehandlung
@@ -206,6 +225,9 @@ Ruff mit Bandit-Regeln; Mindestabdeckung in `pyproject.toml`.
 | ADR-6 | Beschwerden nur als Entwurf | Behörden haben eigene Formulare; die Entscheidung bleibt beim Nutzer |
 | ADR-7 | Zuordnung über Zeichen im Betreff, ersatzweise Domain | Robust ohne Inhaltsanalyse; Antworten behalten meist den Betreff |
 | ADR-8 | Kein Geburtsdatum, kein Ausweis | Datensparsamkeit; Nachfragen landen als Aufgabe beim Nutzer |
+| ADR-9 | Vorlagen mit eigenem Platzhalter-Ersetzen statt `str.format` oder Jinja | Keine Code-Ausführung aus Nutzertext; sechs feste Platzhalter reichen |
+| ADR-10 | Listen-Update im Panel, aber nur mit Anzeige der Änderungen und Zustimmung | Aktualität ohne neues Release; Empfänger ändern sich nie unbemerkt |
+| ADR-11 | Ein Eintrag je Frieda-Konto, Auswahl im Panel per Dropdown | Getrennte Personen, Limits und Vorlagen; ändernde Befehle fallen nie auf ein anderes Konto zurück |
 
 ## 10. Qualitätsanforderungen
 

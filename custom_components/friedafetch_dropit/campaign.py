@@ -650,6 +650,11 @@ class Campaign:
             return complaint_draft(broker, self.person, ref, record, lang)
         raise CampaignError(f"Unknown letter: {kind}")
 
+    def use_catalog(self, catalog: Catalog) -> None:
+        """A new broker list was applied: letters from now on go to its addresses."""
+        self.catalog = catalog
+        self._save()
+
     # ------------------------------------------------------------ letter templates
     def templates_view(self) -> list[dict[str, Any]]:
         """Every template: the default, the user's own (or None) and the placeholders it may use."""

@@ -23,8 +23,9 @@ Drop It writes formal letters in the user's name to several hundred companies. T
   With Frieda's read-only mode on, it sends nothing.
 - **Test mode first.** A new entry starts in test mode: every letter goes to the user's own address. Real letters
   require switching test mode off **and** ticking a confirmation in the options. Switching forgets all test records.
-- **Fixed recipients.** Letters go only to the contact address of a company in the shipped catalogue
-  (`data/brokers.json`, built by `scripts/build_catalog.py` from open sources, reviewed as a diff in the repository).
+- **Fixed recipients.** Letters go only to the contact address of a company in the catalogue: the shipped one
+  (`data/brokers.json`, built by `scripts/build_catalog.py` from open sources, reviewed as a diff in the repository) or
+  an update the user applied in the panel after seeing every changed address.
   No address is ever taken from an incoming mail, a reply or a web page. Complaints to authorities are only drafts;
   Drop It never sends them.
 - **Rate limits.** At most `daily_limit` letters per 24 hours (default 20, hard maximum 50), one per three-minute
@@ -48,6 +49,15 @@ Drop It writes formal letters in the user's name to several hundred companies. T
   error texts; they contain counts and options only.
 - **Events** (`friedafetch_dropit_event`) contain the company's name and the kind of event, never personal data.
 
+- **Updating the list.** *Check for an update* downloads only from two fixed HTTPS addresses (the datenanfragen.de
+  archive on GitHub and the CPPA registry), at most 20 MB each, reads the archive in memory (only
+  `companies/*.json`, nothing written to disk) and builds the list with the same rules as the script. A result with
+  fewer than 300 companies is rejected. Nothing changes until the user applies it; companies with running requests are
+  never dropped.
+- **Letter templates.** Placeholders are filled by a plain substitution of known names – no `str.format`, so a
+  template cannot reach into Python objects. Unknown placeholders are refused, the identity block must stay in
+  requests, the reference is always added to the subject; subject and text are length-limited.
+
 ### Threat model (short)
 
 | Threat | Countermeasure |
@@ -57,7 +67,9 @@ Drop It writes formal letters in the user's name to several hundred companies. T
 | An erasure request closes the user's own account | Mixed-category companies are excluded when the catalogue is built; a test guards it |
 | Personal data leaks through diagnostics, logs or events | Redaction in diagnostics (tested), no personal data in logs or events |
 | A non-admin user triggers letters | Admin-only panel, websocket commands and action |
-| A manipulated catalogue redirects letters | The catalogue is part of the reviewed source; it is rebuilt only by the script from fixed source URLs |
+| A manipulated catalogue redirects letters | Shipped list reviewed in the repository; updates only from fixed source URLs, shown as a diff of every changed address and applied only by the user |
+| A manipulated source empties the list | Results with fewer than 300 companies are rejected; companies with requests always stay |
+| A template runs code or leaks data | Plain substitution of six known placeholders, no format strings, admin-only editing |
 
 ## Checks in the repository
 
@@ -90,9 +102,9 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
 - **Zuerst Testmodus.** Ein neuer Eintrag startet im Testmodus: Jeder Brief geht an deine eigene Adresse. Echte Briefe
   verlangen, dass du den Testmodus ausschaltest **und** in den Optionen eine Bestätigung ankreuzt. Beim Umschalten
   werden alle Testläufe vergessen.
-- **Feste Empfänger.** Briefe gehen nur an die Kontaktadresse einer Firma aus der mitgelieferten Liste
-  (`data/brokers.json`, erzeugt von `scripts/build_catalog.py` aus offenen Quellen, im Repository als Diff
-  prüfbar). Nie wird eine Adresse aus einer eingehenden Mail, einer Antwort oder einer Webseite übernommen.
+- **Feste Empfänger.** Briefe gehen nur an die Kontaktadresse einer Firma aus der Liste: der mitgelieferten
+  (`data/brokers.json`, erzeugt von `scripts/build_catalog.py` aus offenen Quellen, im Repository als Diff prüfbar)
+  oder einer Aktualisierung, die der Nutzer im Panel übernommen hat, nachdem er jede geänderte Adresse sehen konnte. Nie wird eine Adresse aus einer eingehenden Mail, einer Antwort oder einer Webseite übernommen.
   Beschwerden an Behörden sind nur Entwürfe; Drop It verschickt sie nie.
 - **Begrenzungen.** Höchstens `daily_limit` Briefe in 24 Stunden (Standard 20, festes Maximum 50), einer pro
   3-Minuten-Takt, nur zwischen 7 und 21 Uhr. Nach einem Sendefehler pausiert der Versand 30 Minuten; nach drei
@@ -116,6 +128,15 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
 - **Ereignisse** (`friedafetch_dropit_event`) enthalten den Namen der Firma und die Art des Ereignisses, nie
   persönliche Daten.
 
+- **Liste aktualisieren.** *Auf Aktualisierung prüfen* lädt nur von zwei festen HTTPS-Adressen (dem Archiv von
+  datenanfragen.de auf GitHub und dem CPPA-Register), je höchstens 20 MB, liest das Archiv im Speicher (nur
+  `companies/*.json`, nichts landet auf der Platte) und baut die Liste nach denselben Regeln wie das Skript. Ein
+  Ergebnis mit weniger als 300 Firmen wird verworfen. Nichts ändert sich, bevor der Nutzer übernimmt; Firmen mit
+  laufendem Antrag fallen nie heraus.
+- **Briefvorlagen.** Platzhalter werden durch einfaches Ersetzen bekannter Namen gefüllt – kein `str.format`, eine
+  Vorlage kann also nicht in Python-Objekte greifen. Unbekannte Platzhalter werden abgewiesen, der Identitätsblock
+  muss in Anträgen bleiben, das Zeichen kommt immer in den Betreff; Betreff und Text sind in der Länge begrenzt.
+
 ### Bedrohungsmodell (kurz)
 
 | Bedrohung | Gegenmaßnahme |
@@ -125,7 +146,9 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
 | Ein Löschantrag schließt ein eigenes Konto | Firmen mit gemischten Kategorien werden beim Bau der Liste ausgeschlossen; ein Test sichert das ab |
 | Persönliche Daten gelangen in Diagnosedaten, Logs oder Ereignisse | Ausblenden in Diagnosedaten (getestet), keine persönlichen Daten in Logs oder Ereignissen |
 | Ein Nicht-Admin löst Briefe aus | Panel, Websocket-Befehle und Aktion nur für Admins |
-| Eine manipulierte Liste leitet Briefe um | Die Liste ist Teil des geprüften Quellcodes und wird nur vom Skript aus festen Quell-URLs erzeugt |
+| Eine manipulierte Liste leitet Briefe um | Mitgelieferte Liste im Repository geprüft; Aktualisierungen nur von festen Quell-URLs, mit jeder geänderten Adresse angezeigt und nur vom Nutzer übernommen |
+| Eine manipulierte Quelle leert die Liste | Ergebnisse mit weniger als 300 Firmen werden verworfen; Firmen mit Anträgen bleiben immer |
+| Eine Vorlage führt Code aus oder gibt Daten preis | Einfaches Ersetzen von sechs bekannten Platzhaltern, keine Format-Strings, Bearbeiten nur für Admins |
 
 ## Prüfungen im Repository
 

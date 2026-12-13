@@ -72,16 +72,28 @@ company.
 
 ## Panel
 
-**Frieda Drop It!** appears in the sidebar (admins only), built with the Frieda design library:
+**Frieda Drop It!** appears in the sidebar (admins only), built with the Frieda design library. If you set up Drop It
+for several Frieda accounts (one entry per account), choose the account in the dropdown at the top right.
 
-- **Overview:** status as a ring chart, key figures, the button *Drop it! – start a round*, *Look for replies* and the
-  next deadlines.
+- **Overview:** status as a ring chart, key figures, the button *Drop it! – start a round*, *Look for replies*, the
+  **queue** in the order the letters go out (with the reason when nothing can go right now) and the next
+  **deadlines**.
 - **Companies:** every company with search, filters by status and region and expandable rows with their history.
   There you preview every letter, record the outcome (*Data erased*, *No data held*, *Refused*), reset or exclude a
   company. *Send now* puts a single company at the front of the queue and sends its letter at once, as long as the
   daily limit, the sending hours and the two-minute gap between letters allow it; otherwise it goes out first as soon
   as they do. A good way to try test mode with one letter instead of a whole round.
 - **Tasks:** what Drop It cannot do alone: reviewing replies, web forms, proof of identity, complaints.
+- **Settings:**
+  - **Letter templates:** subject and text of the erasure request, the access request and the reminder, each in
+    German and English, adjustable per account. Placeholders such as `{company}`, `{name}`, `{identity}` (name,
+    addresses, e-mail addresses), `{territorial}` (the Article 3(2) GDPR paragraph for companies outside the EU),
+    `{ref}` and `{sent_date}` are inserted with a click. `{identity}` must stay in requests; Drop It always adds the
+    reference `[DI-…]` to the subject. The preview shows the letter to an example company with your details.
+    *Restore standard* brings back the shipped text.
+  - **Company list:** date, number, origin and last check. *Check for an update* loads both sources again, builds the
+    list by the same rules and shows what is new, what drops out and which addresses change. Only *Apply* makes it
+    the list in use, for all accounts. Companies with a running request always stay.
 
 ## Entities and events
 

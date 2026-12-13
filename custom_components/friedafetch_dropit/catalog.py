@@ -47,6 +47,22 @@ class Broker:
             return "en"
         return "de" if any(c in GERMAN for c in self.countries) else "en"
 
+    def as_stored(self) -> dict[str, Any]:
+        """The broker as in data/brokers.json."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "email": self.email,
+            "webform": self.webform,
+            "web": self.web,
+            "countries": list(self.countries),
+            "region": self.region,
+            "categories": list(self.categories),
+            "needs_id": self.needs_id,
+            "verified": self.verified,
+            "source": self.source,
+        }
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,

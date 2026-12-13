@@ -82,6 +82,12 @@ const STYLE = `
   a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border-radius: 6px; text-decoration: none; }
   a.btn.secondary { color: var(--primary-color); border: 1px solid var(--primary-color); }
   .acts details.menu { align-self: center; position: relative; }
+  .catalog .pend { margin-top: 14px; padding: 14px; border-radius: 12px; background: color-mix(in srgb, var(--primary-color) 7%, transparent); }
+  .catalog details.cl { margin-top: 10px; font-size: 13px; }
+  .catalog details.cl summary { cursor: pointer; color: var(--primary-color); }
+  .catalog details.cl ul { margin: 6px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; }
+  .catalog details.cl li { padding: 2px 0; overflow-wrap: anywhere; }
+  .catalog a { color: var(--primary-color); }
   .tpl .tplsel { display: flex; flex-wrap: wrap; gap: 10px; }
   .tpl .fld { display: grid; gap: 6px; margin-top: 14px; font-size: 13px; color: var(--secondary-text-color); }
   .tpl input[data-tpl], .tpl textarea[data-tpl] { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color, #f0f0f0); border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; box-sizing: border-box; width: 100%; }
@@ -463,6 +469,7 @@ class DropItPanel extends HTMLElement {
     this._t.loading = true;
     try {
       this._t.list = (await this._ws({ type: "friedafetch_dropit/templates" })).templates;
+      this._t.catalog = await this._hass.callWS({ type: "friedafetch_dropit/catalog" });
       this._t.error = null;
     } catch (err) {
       this._t.error = err?.message || String(err);
@@ -540,7 +547,54 @@ class DropItPanel extends HTMLElement {
           ${item.custom ? `<button class="secondary ib" data-action="tpl-reset">${ico("restore")}${esc(t.tplReset)}</button>` : ""}
           ${dirty ? `<span class="muted" style="align-self:center;font-size:13px">${esc(t.tplUnsaved)}</span>` : ""}
         </div>
+      </div></section>${this._catalogCard()}`;
+  }
+
+  // ---------------------------------------------------------------- settings: the broker list
+  _catalogCard() {
+    const t = this.t;
+    const c = this._t.catalog;
+    if (!c) return "";
+    const day = (v) => (v && /^\d{4}\.\d{2}\.\d{2}$/.test(v) ? fmtDate(v.replaceAll(".", "-")) : v || "–");
+    const ageDays = c.version && /^\d{4}\.\d{2}\.\d{2}$/.test(c.version) ? Math.floor((Date.now() - new Date(c.version.replaceAll(".", "-"))) / 86400000) : null;
+    const stat = (k, v) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`;
+    const p = c.pending;
+    const list = (title, items, fn) =>
+      items.length ? `<details class="cl"><summary>${esc(title)}</summary><ul>${items.map((x) => `<li>${fn(x)}</li>`).join("")}</ul></details>` : "";
+    const pending = p
+      ? `<div class="pend">
+          <p style="margin:0 0 10px"><strong>${esc(fmt(t.catNew, day(p.version), fmtNum(p.brokers)))}</strong></p>
+          <div class="stats">${stat(t.catAdded, `+${fmtNum(p.added)}`)}${stat(t.catRemoved, `−${fmtNum(p.removed)}`)}${stat(t.catChanged, fmtNum(p.changed))}</div>
+          ${p.kept.length ? `<p class="muted" style="margin:10px 0 0;font-size:13px">${esc(fmt(t.catKept, p.kept.length))}</p>` : ""}
+          ${list(t.catChangedList, p.changes, (x) => `${esc(x.name)}: <span class="muted">${esc(x.old || "–")}</span> → ${esc(x.new || "–")}`)}
+          ${list(t.catAddedList, p.added_names, (x) => esc(x))}
+          ${list(t.catRemovedList, p.removed_names, (x) => esc(x))}
+          <p class="muted" style="margin:10px 0 0;font-size:13px">${esc(t.catApplyNote)}</p>
+          <div class="acts" style="margin-top:12px"><button class="ib" data-action="cat-apply" ${this._s.busy ? "disabled" : ""}>${ico("check")}${esc(t.catApply)}</button>
+            <button class="secondary ib" data-action="cat-discard" ${this._s.busy ? "disabled" : ""}>${ico("close")}${esc(t.catDiscard)}</button></div>
+        </div>`
+      : "";
+    const action = this._t.checking
+      ? `<span class="working" role="status"><span class="spinner"></span>${esc(t.catChecking)}</span>`
+      : `<button class="secondary ib" data-action="cat-check" ${this._s.busy ? "disabled" : ""}>${ico("cloud-sync-outline")}${esc(t.catCheck)}</button>`;
+    return `
+      <section class="widget w-full"><div class="card catalog">
+        <div class="chead"><h2>${esc(t.catTitle)}</h2><span class="muted">${esc(fmt(t.catVersion, day(c.version)))}</span></div>
+        <div class="stats">${stat(t.catCount, fmtNum(c.brokers))}${stat(t.catSource, c.source === "updated" ? t.catUpdated : t.catBundled)}${stat(t.catChecked, c.checked ? fmtDate(c.checked) : t.catNever)}</div>
+        ${ageDays !== null && ageDays > 90 ? `<p class="st t-warn" style="margin:10px 0 0">${ico("calendar-alert")}${esc(fmt(t.catOld, ageDays))}</p>` : ""}
+        <p class="muted" style="margin:10px 0 0;font-size:13px">${esc(t.catIntro)}
+          <a href="${esc(c.sources?.datenanfragen?.url || "")}" target="_blank" rel="noopener noreferrer">datenanfragen.de</a> (CC0) ·
+          <a href="${esc(c.sources?.cppa?.url || "")}" target="_blank" rel="noopener noreferrer">${esc(t.catCppa)}</a></p>
+        ${this._t.catError ? `<div class="error" data-announce style="margin-top:12px">${esc(this._t.catError)}</div>` : ""}
+        ${pending}
+        ${p ? "" : `<div class="acts" style="margin-top:14px">${action}</div>`}
       </div></section>`;
+  }
+
+  _catError(err) {
+    const t = this.t;
+    const code = String(err?.code || "").replace(/^catalog_/, "");
+    return t[`catErr_${code}`] ? fmt(t[`catErr_${code}`], err.message || "") : err?.message || String(err);
   }
 
   _tplInput(el) {
@@ -679,6 +733,34 @@ class DropItPanel extends HTMLElement {
       this._t[a === "tpl-kind" ? "kind" : "lang"] = el.dataset.v;
       this._t.error = null;
       return this._render();
+    }
+    if (a === "cat-check") {
+      this._t.checking = true;
+      this._t.catError = null;
+      this._render();
+      try {
+        const res = await this._hass.callWS({ type: "friedafetch_dropit/catalog_check" });
+        this._t.catalog = res;
+        if (res.result?.nothing) W.toast(this, t.catCurrent);
+      } catch (err) {
+        this._t.catError = this._catError(err);
+      }
+      this._t.checking = false;
+      return this._render();
+    }
+    if (a === "cat-apply" || a === "cat-discard") {
+      this._s.busy = true;
+      this._render();
+      try {
+        this._t.catalog = await this._hass.callWS({ type: `friedafetch_dropit/catalog_${a === "cat-apply" ? "apply" : "discard"}` });
+        this._t.catError = null;
+        if (a === "cat-apply") W.toast(this, t.catApplied);
+      } catch (err) {
+        this._t.catError = this._catError(err);
+      }
+      this._s.busy = false;
+      await this._load();
+      return;
     }
     if (a === "tpl-insert") return this._tplInsert(el.dataset.v);
     if (a === "tpl-discard") {

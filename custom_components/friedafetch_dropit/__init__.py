@@ -28,7 +28,6 @@ FIRST_SCAN = 120  # seconds after the start
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.TODO]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-DATA_CATALOG = f"{DOMAIN}_catalog"
 
 
 @dataclass
@@ -109,7 +108,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DropItConfigEntry) -> bo
     )
 
     from .campaign import Campaign  # noqa: PLC0415
-    from .catalog import Catalog  # noqa: PLC0415
+    from .catalog_update import async_catalog  # noqa: PLC0415
     from .frontend import async_setup_frontend  # noqa: PLC0415
 
     await _check_frieda_version(hass)
@@ -135,9 +134,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DropItConfigEntry) -> bo
     if mail is not clients.mail:
         entry.async_on_unload(mail.async_close)
 
-    catalog = hass.data.get(DATA_CATALOG)
-    if catalog is None:
-        catalog = hass.data[DATA_CATALOG] = await hass.async_add_executor_job(Catalog.load)
+    catalog = await async_catalog(hass)  # the shipped list, or the update the user applied
 
     campaign = Campaign(hass, entry.entry_id, catalog, mail, dict(entry.options), blocked=blocked)
     await campaign.async_load()
