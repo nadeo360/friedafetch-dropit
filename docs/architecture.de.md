@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.2.6 (Dezember 2026), Frieda 3.0.1.
+[arc42](https://arc42.org). Stand: Drop It 0.3.0 (Dezember 2026), Frieda 3.0.1.
 
 ---
 
@@ -97,6 +97,7 @@ eigenen Home Assistant:
 custom_components/friedafetch_dropit/
 ├── __init__.py      Einrichtung, Anbindung an Frieda, Zeitgeber, Aktion start_round
 ├── campaign.py      Zustandsmaschine, Warteschlange, Versand, Fristen, Antworten, Entscheidungen
+├── classify.py      feste Regeln für Antworten: Eingangsbestätigung, Ticketnummern, Ergebnis-Vorschlag
 ├── catalog.py       Firmenliste laden und filtern (Region, Land, Auskunfteien)
 ├── catalog_build.py Liste aus den Quellen bauen (nur Standardbibliothek; auch vom Skript genutzt)
 ├── catalog_update.py Aktualisierung: laden, vergleichen, nach Zustimmung übernehmen; gespeicherte Liste
@@ -143,7 +144,11 @@ custom_components/friedafetch_dropit/
    Notizen (mit einem Ordner „Alle Nachrichten“: dieser, Spam und Papierkorb; höchstens 60 Ordner) seit dem ältesten offenen
    Antrag (höchstens 100 Treffer).
 2. Eigene Adressen werden übersprungen (Testbriefe). Ein Zeichen im Betreff oder die Domain der Firma (auch
-   Subdomain) ordnet die Mail zu → `answered`, Ereignis `reply`.
+   Subdomain) oder eine gemerkte Ticketnummer der Firma ordnet die Mail zu. `classify.read` liest Betreff, Text und
+   Kopfzeilen lokal mit festen Regeln: Eingangsbestätigung (RFC-3834-Kopfzeilen, typische Betreffs, „automatisch“ plus
+   „wir melden uns“) → `ack`, Stand bleibt, Ereignis `acknowledged`; sonst → `answered` mit `suggest` (deleted, no_data,
+   refused) bzw. `action` bei verify/form, Ereignis `reply`. Ein zweites Mal nur „bestätigungsartig“ formuliert zählt als
+   Antwort (Ticketsysteme behalten den Betreff). Antworten älterer Versionen werden einmal so nachgelesen.
 3. Absender `mailer-daemon`/`postmaster`: Text holen, Zeichen suchen → `failed` („bounced“).
 4. Gesehene Message-IDs werden gemerkt (höchstens 1000), damit nichts doppelt zählt.
 

@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.2.6 (December 2026), Frieda 3.0.1.
+[arc42](https://arc42.org) template. Status: Drop It 0.3.0 (December 2026), Frieda 3.0.1.
 
 ---
 
@@ -97,6 +97,7 @@ Home Assistant:
 custom_components/friedafetch_dropit/
 ├── __init__.py      setup, attaching to Frieda, timers, action start_round
 ├── campaign.py      state machine, queue, sending, deadlines, replies, decisions
+├── classify.py      fixed rules for replies: confirmation of receipt, ticket numbers, suggested outcome
 ├── catalog.py       load and filter the company list (region, country, credit agencies)
 ├── catalog_build.py build the list from its sources (stdlib only; also used by the script)
 ├── catalog_update.py update: download, compare, apply after consent; the stored list
@@ -143,7 +144,11 @@ The user sets `action` when the company needs something from them. `failed` also
    folder: that one, spam and trash; at most 60 folders) since the oldest open request (at most
    100 hits).
 2. The user's own addresses are skipped (test letters). A reference in the subject or the company's domain (also a
-   subdomain) matches the mail → `answered`, event `reply`.
+   subdomain) or a remembered ticket number of the company matches the mail. `classify.read` reads subject, text and
+   headers locally with fixed rules: confirmation of receipt (RFC 3834 headers, typical subjects, "automatic" plus "we
+   will get back to you") → `ack`, the status stays, event `acknowledged`; otherwise → `answered` with `suggest`
+   (deleted, no_data, refused), or `action` for verify/form, event `reply`. A second mail only worded like a
+   confirmation counts as the answer (ticket systems keep the subject). Replies of older versions are read so once.
 3. Sender `mailer-daemon`/`postmaster`: fetch the text, look for the reference → `failed` ("bounced").
 4. Seen Message-IDs are remembered (at most 1000) so nothing counts twice.
 

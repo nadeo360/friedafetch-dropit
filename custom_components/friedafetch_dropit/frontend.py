@@ -370,7 +370,12 @@ async def ws_sending(hass: HomeAssistant, connection: websocket_api.ActiveConnec
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/reply", vol.Optional("entry_id"): str, vol.Required("broker"): str}
+    {
+        vol.Required("type"): f"{DOMAIN}/reply",
+        vol.Optional("entry_id"): str,
+        vol.Required("broker"): str,
+        vol.Optional("which", default="reply"): vol.In(("reply", "ack")),
+    }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -378,4 +383,4 @@ async def ws_sending(hass: HomeAssistant, connection: websocket_api.ActiveConnec
 async def ws_reply(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """The company's reply as plain text, read from the mailbox when the user opens it."""
     campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
-    connection.send_result(msg["id"], await campaign.async_read_reply(msg["broker"]))
+    connection.send_result(msg["id"], await campaign.async_read_reply(msg["broker"], msg["which"]))

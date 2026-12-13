@@ -76,8 +76,18 @@ def rows() -> list[dict]:
                 "subject": "AW: Ihr Antrag " + (row["ref"] or ""),
                 "date": iso(now - timedelta(days=1)),
                 "suspicious": False,
+                "suggest": rnd.choice(["deleted", "no_data", None, "deleted"]),
             }
             row["history"].append({"t": iso(now - timedelta(days=1)), "ev": "answered"})
+        if status == "sent" and rnd.random() < 0.3:
+            row["ack"] = {
+                "from": "support@" + (b["email"].split("@")[-1] or "example.org"),
+                "subject": "[Support Request received] " + (row["ref"] or ""),
+                "date": iso(sent + timedelta(hours=1)),
+                "suspicious": False,
+            }
+            row["tickets"] = [str(rnd.randint(100000, 999999))]
+            row["history"].append({"t": iso(sent + timedelta(hours=1)), "ev": "acknowledged"})
         if status == "done":
             row.update(
                 outcome=rnd.choice(["deleted", "no_data"]),

@@ -52,10 +52,17 @@ Anbieter, den Frieda anbindet. Ein zweites Passwort ist nicht nötig.
 5. **Antworten.** Alle 30 Minuten sieht Drop It in allen Ordnern nach – Posteingang, Spam, Papierkorb und
    eigene Ordner, in die Regeln Mails verschieben; nicht in Gesendet, Entwürfe und Ausgang (bei Gmail genügen „Alle
    Nachrichten“, Spam und Papierkorb): Antworten erkennt es am Zeichen im Betreff oder
-   an der Domain der Firma, Rückläufer am Zeichen im zurückgekommenen Brief. Gelesen werden nur Absender und
-   Betreff; den Inhalt öffnet Drop It nur bei Rückläufern, um das Zeichen zu finden. **Antwort lesen** in der Zeile der
-   Firma zeigt dir die ganze Antwort als reinen Text – frisch aus dem Postfach geholt, auch wenn du sie inzwischen
-   verschoben hast.
+   an der Domain der Firma, an der Ticketnummer der Firma oder, bei Rückläufern, am Zeichen im zurückgekommenen Brief.
+   Zugeordnete Mails liest Drop It lokal mit festen Regeln (keine KI, nichts verlässt Home Assistant):
+   - **Eingangsbestätigungen** von Ticketsystemen („Request received“, „Ihre Anfrage ist eingegangen“, automatisch
+     gekennzeichnete Mails) zeigen **Eingang bestätigt**. Der Antrag läuft weiter, Frist und Erinnerung bleiben, die
+     Ticketnummer merkt sich Drop It für spätere Antworten.
+   - Bei **echten Antworten** schlägt Drop It ein Ergebnis vor – „gelöscht“, „keine Daten“ oder „abgelehnt“ – das du
+     nach kurzem Lesen mit einem Klick übernimmst. Will die Firma eine Bestätigung (Link, Ausweis) oder ihr Formular,
+     landet die Firma bei **Braucht dich**. Drop It klickt nie Links an und schließt nichts von selbst ab.
+
+   **Antwort lesen** und **Bestätigung lesen** zeigen dir die Mail als reinen Text – frisch aus dem Postfach geholt,
+   auch wenn du sie inzwischen verschoben hast. Gespeichert werden nur Absender, Betreff, Ticketnummer und Vorschlag.
 6. **Wiederholen.** Viele Händler kaufen Daten nach. Erledigte Firmen bekommen nach 6 Monaten (einstellbar, 0 = nie)
    automatisch einen neuen Brief.
 
@@ -147,7 +154,7 @@ Drop It für mehrere Frieda-Konten eingerichtet (je Konto ein Eintrag), wählst 
 | `todo.drop_it_…_aufgaben` | Aufgaben; Abhaken schließt den Antrag ab („von Hand erledigt“) |
 
 Aktion `friedafetch_dropit.start_round` (nur Admins). Ereignis `friedafetch_dropit_event` mit `type` =
-`reply`, `overdue`, `failed` oder `round_done` und dem Namen der Firma, für eigene Automationen. Persönliche Daten
+`reply`, `acknowledged`, `overdue`, `failed` oder `round_done` und dem Namen der Firma, für eigene Automationen. Persönliche Daten
 stehen nie im Ereignis.
 
 ## Grenzen

@@ -100,6 +100,7 @@ class FakeMail:
         self.sent: list[dict[str, Any]] = []
         self.inbox: list[dict[str, Any]] = []
         self.bodies: dict[int, str] = {}
+        self.headers: dict[int, str] = {}
         self.fail: Exception | None = None
 
     async def async_send(self, *, to: list[str], subject: str, body: str, **_: Any) -> dict[str, Any]:
@@ -131,6 +132,7 @@ class FakeMail:
         return {
             **(found or {}),
             "body": self.bodies.get(uid, ""),
+            "raw_headers": self.headers.get(uid, ""),
             "attachments": [{"filename": "Bestaetigung.pdf"}] if found else [],
         }
 

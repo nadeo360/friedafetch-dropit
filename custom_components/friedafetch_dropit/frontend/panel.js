@@ -114,6 +114,10 @@ const STYLE = `
   .upcoming li:first-child { border-top: none; }
   .upcoming .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .upcoming .when { color: var(--secondary-text-color); font-size: 13px; white-space: nowrap; }
+  .sug { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 4px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 10%, transparent); font-size: 13.5px; }
+  .sug > ha-icon { color: var(--primary-color); flex: none; --mdc-icon-size: 20px; }
+  .sug p { margin: 2px 0 0; color: var(--secondary-text-color); font-size: 13px; }
+  .sug .acts { margin-top: 8px; }
   .modal.letter { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
   .modal.letter pre { white-space: pre-wrap; font: 13px/1.5 var(--ha-font-family-body, inherit); background: var(--secondary-background-color); padding: 12px; border-radius: 8px; overflow: auto; margin: 8px 0 0; flex: 1; }
   .modal.letter .meta { font-size: 13px; display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; }
@@ -266,6 +270,7 @@ class DropItPanel extends HTMLElement {
   _status(r) {
     const t = this.t;
     const tone = STATUS_TONE[r.status] || "muted";
+    if (r.ack && ["sent", "remind", "reminded"].includes(r.status)) return `<span class="st t-${tone}">${ico("email-check-outline")}${esc(t.st_ack)}</span>`;
     return `<span class="st t-${tone}">${ico(STATUS_ICON[r.status] || "circle-outline")}${esc(t[`st_${r.status}`] || r.status)}</span>`;
   }
 
@@ -413,6 +418,8 @@ class DropItPanel extends HTMLElement {
         ${fact(t.fDue, r.status === "sent" ? esc(fmtDate(r.due_at)) : "")}
         ${fact(t.fReminded, r.reminded_at ? esc(fmtDateTime(r.reminded_at)) : "")}
         ${fact(t.fReminderDue, r.status === "reminded" ? esc(fmtDate(r.reminder_due)) : "")}
+        ${fact(t.fAck, r.ack ? `${esc(r.ack.from)} · ${esc(fmtDateTime(r.ack.date))}<br>${esc(r.ack.subject || "–")}` : "")}
+        ${fact(t.fTicket, (r.tickets || []).length ? r.tickets.map((x) => `<code>${esc(x)}</code>`).join(" ") : "")}
         ${fact(t.fReply, reply)}
         ${fact(t.fDone, r.done_at ? `${esc(fmtDate(r.done_at))} · ${esc(t[`out_${r.outcome}`] || r.outcome || "")}` : "")}
         ${fact(t.fNext, r.status === "done" && r.next_at ? esc(fmtDate(r.next_at)) : "")}
@@ -429,7 +436,18 @@ class DropItPanel extends HTMLElement {
           })
           .join("")}</ul>`
       : "";
-    return `<div class="det">${facts}${hist}${this._actions(r)}</div>`;
+    return `<div class="det">${facts}${this._suggestion(r)}${hist}${this._actions(r)}</div>`;
+  }
+
+  // what the fixed rules read in the reply: only a suggestion, the user settles the request
+  _suggestion(r) {
+    const t = this.t;
+    const s = r.reply?.suggest;
+    if (!s || !["answered", "action"].includes(r.status)) return "";
+    const take = ["deleted", "no_data", "refused"].includes(s)
+      ? `<button class="ib" data-action="done-${s}" data-id="${esc(r.id)}" ${this._s.busy ? "disabled" : ""}>${ico("check")}${esc(t.sugTake)}</button>`
+      : "";
+    return `<div class="sug">${ico(s === "verify" ? "shield-account-outline" : s === "form" ? "form-select" : "lightbulb-on-outline")}<div><strong>${esc(t[`sug_${s}`] || s)}</strong><p>${esc(t[`sugNote_${s}`] || t.sugNote)}</p>${take ? `<div class="acts">${take}</div>` : ""}</div></div>`;
   }
 
   _actions(r) {
@@ -442,6 +460,7 @@ class DropItPanel extends HTMLElement {
     if (this._s.pushing === r.id) out.push(`<span class="working" role="status"><span class="spinner"></span>${esc(t.pushing)}</span>`);
     else if ((r.email && ["new", "failed", "queued"].includes(r.status)) || (r.email && r.status === "done" && r.in_scope))
       out.push(b("push", "send-outline", r.status === "queued" ? t.pushQueued : r.status === "new" ? t.pushNew : t.pushAgain, ""));
+    if (r.ack && this._s.reading !== r.id) out.push(b("reply", "email-check-outline", t.readAck, "secondary", 'data-which="ack"'));
     if (r.reply) out.push(this._s.reading === r.id ? `<span class="working" role="status"><span class="spinner"></span>${esc(t.replyLoading)}</span>` : b("reply", "email-open-outline", t.readReply, r.status === "answered" ? "" : "secondary"));
     if (r.email) out.push(b("letter", "file-document-outline", t.showLetter, "secondary", 'data-kind="request"'));
     if (["reminded", "overdue", "remind"].includes(r.status)) out.push(b("letter", "bell-outline", t.showReminder, "secondary", 'data-kind="reminder"'));
@@ -471,7 +490,8 @@ class DropItPanel extends HTMLElement {
     const t = this.t;
     const rows = (this._s.data.rows || []).filter((r) => TODO.includes(r.status));
     if (!rows.length) return `<section class="widget w-full"><div class="card"><div class="chead"><h2>${esc(t.tabTasks)}</h2></div><p class="muted">${esc(t.tasksEmpty)}</p></div></section>`;
-    const body = rows.map((r) => this._tableRow(r, false, t[`task_${r.status}`] || "")).join("");
+    const task = (r) => (r.reply?.suggest && ["answered", "action"].includes(r.status) ? t[`taskSug_${r.reply.suggest}`] : "") || t[`task_${r.status}`] || "";
+    const body = rows.map((r) => this._tableRow(r, false, task(r))).join("");
     return `<section class="widget w-full"><div class="card">
       <div class="chead"><h2>${esc(t.tabTasks)}</h2><span class="muted">${fmtNum(rows.length)}</span></div>
       <div class="scroll"><table class="dtable stack tasktable" data-table="tasks"><thead><tr><th>${esc(t.colName)}</th><th class="c-region">${esc(t.colTask)}</th><th>${esc(t.colStatus)}</th><th class="num">${esc(t.colDate)}</th></tr></thead><tbody>${body}</tbody></table></div>${W.pagerSlot("tasks")}
@@ -677,7 +697,7 @@ class DropItPanel extends HTMLElement {
       ];
       return `<div class="modal-backdrop" data-action="letter-close"></div>
       <div class="modal letter neutral" role="dialog" aria-modal="true" aria-labelledby="letter-title">
-        <div class="modal-head"><span class="modal-icon">${ico("email-open-outline")}</span><h3 id="letter-title">${esc(fmt(t.replyTitle, l.name))}</h3></div>
+        <div class="modal-head"><span class="modal-icon">${ico("email-open-outline")}</span><h3 id="letter-title">${esc(fmt(l.which === "ack" ? t.ackTitle : t.replyTitle, l.name))}</h3></div>
         <dl class="meta">${meta.filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         ${l.suspicious ? `<p class="st t-err" style="margin:8px 0 0">${ico("shield-alert-outline")}${esc(t.replySuspicious)}</p>` : ""}
         <pre>${esc(l.body || t.replyEmpty)}</pre>
@@ -933,8 +953,9 @@ class DropItPanel extends HTMLElement {
       this._s.reading = id; // the mail comes from the mailbox: a moment, longer if it was moved since
       this._render();
       try {
-        const l = await this._ws({ type: "friedafetch_dropit/reply", broker: id });
-        this._s.letter = { ...l, kind: "reply", name: this._row(id)?.name || "" };
+        const which = el.dataset.which || "reply";
+        const l = await this._ws({ type: "friedafetch_dropit/reply", broker: id, which });
+        this._s.letter = { ...l, kind: "reply", which, name: this._row(id)?.name || "" };
       } catch (err) {
         this._s.error = err?.message === "reply_gone" ? t.replyGone : err?.message || String(err);
       }

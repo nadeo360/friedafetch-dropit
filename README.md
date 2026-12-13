@@ -50,9 +50,17 @@ Frieda connects to. No second password is needed.
    Drop It never sends complaints.
 5. **Replies.** Every 30 minutes Drop It looks into every folder – inbox, spam, trash and own folders rules move
    mail into; not sent mail, drafts and the outbox (at Gmail, "All Mail", spam and trash are enough): it recognises replies by the reference in the subject or
-   by the company's domain, and bounces by the reference in the returned letter. Only sender and subject are read;
-   Drop It opens the content only of bounces, to find the reference. **Read reply** in the company's row shows you the
-   whole answer as plain text – fetched from the mailbox right then, found again even if you moved it since.
+   by the company's domain, by the company's ticket number or, for bounces, by the reference in the returned letter.
+   Drop It reads matched mails locally with fixed rules (no AI, nothing leaves Home Assistant):
+   - **Confirmations of receipt** from ticket systems ("Request received", "Ihre Anfrage ist eingegangen", mails
+     flagged as automatic) show **Receipt confirmed**. The request keeps running, deadline and reminder stay, and Drop
+     It remembers the ticket number for later replies.
+   - For **real answers** Drop It suggests an outcome – "deleted", "no data" or "refused" – which you apply with one
+     click after a quick read. If the company wants a confirmation (link, ID) or its own form, the company goes to
+     **Needs you**. Drop It never clicks links and never settles anything on its own.
+
+   **Read reply** and **Read confirmation** show you the mail as plain text – fetched from the mailbox right then,
+   found again even if you moved it since. Only sender, subject, ticket number and suggestion are stored.
 6. **Repeat.** Many brokers buy data again. Settled companies automatically get a new letter after 6 months
    (adjustable, 0 = never).
 
@@ -144,7 +152,7 @@ for several Frieda accounts (one entry per account), choose the account in the d
 | `todo.drop_it_…_tasks` | Tasks; ticking one off settles the request ("settled by hand") |
 
 Action `friedafetch_dropit.start_round` (admins only). Event `friedafetch_dropit_event` with `type` = `reply`,
-`overdue`, `failed` or `round_done` and the company's name, for your own automations. Personal data is never part of
+`acknowledged`, `overdue`, `failed` or `round_done` and the company's name, for your own automations. Personal data is never part of
 the event.
 
 ## Limits

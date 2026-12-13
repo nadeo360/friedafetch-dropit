@@ -19,6 +19,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from . import classify
 from .catalog import Broker, Catalog
 from .const import (
     ANSWER_MONTHS,
@@ -319,6 +320,8 @@ class Campaign:
                     "next_at": record.get("next_at"),
                     "outcome": record.get("outcome"),
                     "reply": record.get("reply"),
+                    "ack": record.get("ack"),
+                    "tickets": record.get("tickets") or [],
                     "error": record.get("error"),
                     "test": bool(record.get("test")),
                     "history": record.get("history") or [],
@@ -526,6 +529,9 @@ class Campaign:
     async def async_scan(self, now: datetime | None = None) -> int:
         """Look for replies and bounces to running requests. Returns how many requests changed."""
         now = now or dt_util.now()
+        async with self._lock:
+            await self._reread_old_replies(now)
+            self._save()
         waiting = {k: r for k, r in self.records.items() if r.get("status") in REPLY_STATUSES}
         if not waiting:
             self.last_scan = _iso(now)
@@ -546,6 +552,7 @@ class Campaign:
                     continue
                 summaries += [{**s, "mailbox": s.get("mailbox") or mailbox} for s in found]
             by_ref: dict[str, str] = {str(r["ref"]): k for k, r in waiting.items() if r.get("ref")}
+            by_ticket: dict[str, str] = {str(x): k for k, r in waiting.items() for x in r.get("tickets") or []}
             by_domain: dict[str, str] = {}
             for key in waiting:
                 broker = self.catalog.get(key)
@@ -570,27 +577,74 @@ class Campaign:
                     continue
                 key = next((by_ref[r] for r in find_refs(subject) if r in by_ref), None)
                 if key is None:
+                    key = next((by_ticket[x] for x in classify.tickets(subject) if x in by_ticket), None)
+                if key is None:
                     key = next((k for d, k in by_domain.items() if domain == d or domain.endswith("." + d)), None)
                 if key is None or self.records[key].get("status") not in REPLY_STATUSES:
                     continue
-                record = self.records[key]
-                record["status"] = ST_ANSWERED
-                record["reply"] = {
-                    "from": sender,
-                    "subject": subject[:200],
-                    "date": summary.get("date"),
-                    "uid": summary.get("uid"),
-                    "message_id": summary.get("message_id"),
-                    "mailbox": summary.get("mailbox") or "INBOX",
-                    "suspicious": bool(summary.get("suspicious")),
-                }
-                self._history(record, "answered", now)
-                self._fire("reply", key)
-                changed += 1
+                changed += await self._reply(key, summary, sender, subject, now)
             self.seen = self.seen[-SEEN_MAX:]
             self.last_scan = _iso(now)
             self._save()
             return changed
+
+    async def _reply(self, key: str, summary: dict[str, Any], sender: str, subject: str, now: datetime) -> int:
+        """A mail of the company: read locally with fixed rules (the text is not stored). A confirmation of receipt
+        keeps the request running with its deadline; an answer becomes a task, with a suggestion where the rules find
+        one."""
+        record = self.records[key]
+        body, headers = "", ""
+        if summary.get("uid") is not None:
+            try:
+                message = await self.mail.async_get_message(
+                    summary.get("mailbox") or "INBOX", int(summary["uid"]), max_chars=20000, include_headers=True
+                )
+                body, headers = str(message.get("body") or ""), str(message.get("raw_headers") or "")
+            except Exception as err:  # noqa: BLE001 - unread, it still counts as a reply
+                _LOGGER.debug("Could not read the reply: %s", err)
+        reading = classify.read(subject, body, headers)
+        known = record.get("tickets") or []
+        record["tickets"] = list(dict.fromkeys([*known, *reading.tickets]))[:5]
+        mail = {
+            "from": sender,
+            "subject": subject[:200],
+            "date": summary.get("date"),
+            "uid": summary.get("uid"),
+            "message_id": summary.get("message_id"),
+            "mailbox": summary.get("mailbox") or "INBOX",
+            "suspicious": bool(summary.get("suspicious")),
+        }
+        if reading.auto and (reading.marked or not record.get("ack")):
+            record["ack"] = mail
+            self._history(record, "acknowledged", now)
+            self._fire("acknowledged", key)
+            return 1
+        record["status"] = ST_ACTION if reading.suggest in ("verify", "form") else ST_ANSWERED
+        record["reply"] = {**mail, "suggest": reading.suggest}
+        self._history(record, "answered", now)
+        self._fire("reply", key)
+        return 1
+
+    async def _reread_old_replies(self, now: datetime) -> None:
+        """Replies found before 0.3.0 were never read: once, the rules look at them as at a new one. A confirmation of
+        receipt puts the request back to waiting, with its deadline and reminder as before."""
+        for record in self.records.values():
+            reply = record.get("reply")
+            if record.get("status") != ST_ANSWERED or not reply or "suggest" in reply:
+                continue
+            message = await self._fetch_reply(reply)
+            body = str((message or {}).get("body") or "")
+            headers = str((message or {}).get("raw_headers") or "")
+            reading = classify.read(str(reply.get("subject") or ""), body, headers)
+            record["tickets"] = list(dict.fromkeys([*(record.get("tickets") or []), *reading.tickets]))[:5]
+            if reading.auto and message is not None:
+                record["ack"] = record.pop("reply")
+                record["status"] = ST_REMINDED if record.get("reminded_at") else ST_SENT
+                self._history(record, "acknowledged", now)
+                continue
+            reply["suggest"] = reading.suggest
+            if reading.suggest in ("verify", "form"):
+                record["status"] = ST_ACTION
 
     async def _scan_mailboxes(self) -> list[str]:
         """Every folder a reply may end up in: the companies' answers come from ticket systems the provider often files
@@ -619,11 +673,11 @@ class Campaign:
             ]
         return list(dict.fromkeys(wanted))[:MAX_SCAN_FOLDERS]
 
-    async def async_read_reply(self, broker_id: str) -> dict[str, Any]:
+    async def async_read_reply(self, broker_id: str, which: str = "reply") -> dict[str, Any]:
         """The company's reply as plain text, read from the mailbox only when the user opens it (nothing is stored).
         Moved since the scan (into a folder, the trash), it is looked up again by sender and found by its message id."""
         record = self.records.get(broker_id)
-        reply = (record or {}).get("reply")
+        reply = (record or {}).get("ack" if which == "ack" else "reply")
         if not record or not reply:
             raise CampaignError("No reply for this company")
         message = await self._fetch_reply(reply)

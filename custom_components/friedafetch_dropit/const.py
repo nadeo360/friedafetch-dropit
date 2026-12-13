@@ -44,7 +44,7 @@ SEND_HOURS = (7, 21)  # letters leave only between 07:00 and 21:00 local time
 
 STORE_VERSION = 1
 SERVICE_START_ROUND = "start_round"
-EVENT = f"{DOMAIN}_event"  # fired for automations: reply, overdue, failed, round_done
+EVENT = f"{DOMAIN}_event"  # fired for automations: reply, acknowledged, overdue, failed, round_done
 
 # Statuses of a request. A broker without a record is "new".
 ST_NEW = "new"

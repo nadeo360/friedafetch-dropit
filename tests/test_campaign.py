@@ -170,7 +170,8 @@ async def test_replies_and_bounces_in_the_spam_folder_count(hass: HomeAssistant,
     mail.reply(2, "postmaster@x.example", "Delivery failure", mailbox="Junk")
     mail.bodies[2] = f"Subject: Erasure request [{c.records['ca-1']['ref']}] 550 unknown user"
     assert await c.async_scan(NOON + timedelta(days=1)) == 2
-    assert c.status("da-acme") == "answered" and c.records["da-acme"]["reply"]["mailbox"] == "Junk"
+    # a ticket system's confirmation of receipt: the request keeps running, the confirmation is kept
+    assert c.status("da-acme") == "sent" and c.records["da-acme"]["ack"]["mailbox"] == "Junk"
     assert c.status("ca-1") == "failed"
 
 
@@ -329,3 +330,67 @@ async def test_reading_a_reply_and_finding_it_again_after_it_was_moved(hass: Hom
         await c.async_read_reply("da-adtech")
     with pytest.raises(CampaignError):
         await c.async_read_reply("da-acme")  # no reply at all
+
+
+async def test_a_confirmation_of_receipt_keeps_the_request_running(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    ref = c.records["da-adtech"]["ref"]
+    mail.reply(11, "support@helpdesk.example", f"[Support Request received] Re: Antrag [{ref}] - Ticket #778899")
+    mail.bodies[11] = "This is an automated message. Our team will get back to you."
+    assert await c.async_scan(NOON + timedelta(days=1)) == 1
+    record = c.records["da-adtech"]
+    assert record["status"] == "sent" and record["ack"]["from"] == "support@helpdesk.example"
+    assert record["tickets"] == ["778899"] and "reply" not in record
+    assert next(r for r in c.rows() if r["id"] == "da-adtech")["ack"]
+    # the agent answers later, only with the ticket number in the subject
+    mail.reply(12, "agent@helpdesk.example", "Update on ticket #778899")
+    mail.bodies[12] = "We have deleted all data about you."
+    assert await c.async_scan(NOON + timedelta(days=5)) == 1
+    assert record["status"] == "answered" and record["reply"]["suggest"] == "deleted"
+    assert (await c.async_read_reply("da-adtech", "ack"))["from"] == "support@helpdesk.example"
+
+
+async def test_a_second_mail_worded_like_a_confirmation_is_the_answer(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    ref = c.records["da-adtech"]["ref"]
+    mail.reply(21, "support@helpdesk.example", f"Request received [{ref}]")
+    await c.async_scan(NOON + timedelta(days=1))
+    mail.reply(22, "support@helpdesk.example", f"Re: Request received [{ref}]")
+    mail.bodies[22] = "Thanks, we looked into it."
+    await c.async_scan(NOON + timedelta(days=2))
+    assert c.records["da-adtech"]["status"] == "answered"
+    assert c.records["da-adtech"]["reply"]["suggest"] is None
+
+
+async def test_a_reply_that_wants_a_confirmation_needs_the_user(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    mail.reply(31, "privacy@adtech.example", "Your privacy request")
+    mail.bodies[31] = "Please verify your email address by clicking the link below."
+    await c.async_scan(NOON + timedelta(days=1))
+    assert c.records["da-adtech"]["status"] == "action"
+    assert c.records["da-adtech"]["reply"]["suggest"] == "verify"
+
+
+async def test_replies_of_older_versions_are_read_once(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    for key, uid, subject in (("da-adtech", 41, "[Support Request received] Antrag"), ("da-acme", 42, "AW: Antrag")):
+        record = c.records[key]
+        record["status"] = "answered"
+        record["reply"] = {"from": "x@y.example", "subject": subject, "uid": uid, "mailbox": "INBOX"}
+        mail.reply(uid, "x@y.example", subject)
+    mail.bodies[42] = "Ihre Daten wurden gelöscht."
+    await c.async_scan(NOON + timedelta(days=1))
+    assert c.status("da-adtech") == "sent" and c.records["da-adtech"]["ack"]["subject"].startswith("[Support")
+    assert c.status("da-acme") == "answered" and c.records["da-acme"]["reply"]["suggest"] == "deleted"
