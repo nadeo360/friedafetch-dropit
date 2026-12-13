@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.3.1 (December 2026), Frieda 3.0.1.
+[arc42](https://arc42.org) template. Status: Drop It 0.3.2 (December 2026), Frieda 3.0.1.
 
 ---
 

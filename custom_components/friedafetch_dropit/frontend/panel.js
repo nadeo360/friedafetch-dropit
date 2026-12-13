@@ -393,11 +393,12 @@ class DropItPanel extends HTMLElement {
   }
 
   // one company in the tables of Firmen and Aufgaben: name, second column, status, date; click opens the details
-  _tableRow(r, nomatch = false, second = null) {
+  // tint: in Firmen the few rows that need the user stand out; in Aufgaben every row is one, so none is tinted
+  _tableRow(r, nomatch = false, second = null, tint = true) {
     const t = this.t;
     const open = this._s.open === r.id;
     const cats = r.categories.map((c) => t[`cat_${c}`] || c).join(" · ");
-    return `<tr data-search=""${nomatch ? ' data-nomatch="1"' : ""} class="${open ? "open" : ""} ${["failed", "overdue"].includes(r.status) ? "row-err" : TODO.includes(r.status) ? "row-warn" : ""}">
+    return `<tr data-search=""${nomatch ? ' data-nomatch="1"' : ""} class="${open ? "open" : ""} ${!tint ? "" : ["failed", "overdue"].includes(r.status) ? "row-err" : TODO.includes(r.status) ? "row-warn" : ""}">
             <td class="c-name"><button class="rname" data-action="open" data-id="${esc(r.id)}" aria-expanded="${open}">${ico("chevron-right")}<span class="nm"><strong>${esc(r.name)}</strong><small>${esc(r.email || r.webform || "")}${cats ? ` · ${esc(cats)}` : ""}</small></span></button></td>
             <td class="c-region dim">${second === null ? esc(t[`region_${r.region}`] || r.region) : esc(second)}</td>
             <td class="c-status">${this._status(r)}</td>
@@ -491,7 +492,7 @@ class DropItPanel extends HTMLElement {
     const rows = (this._s.data.rows || []).filter((r) => TODO.includes(r.status));
     if (!rows.length) return `<section class="widget w-full"><div class="card"><div class="chead"><h2>${esc(t.tabTasks)}</h2></div><p class="muted">${esc(t.tasksEmpty)}</p></div></section>`;
     const task = (r) => (r.reply?.suggest && ["answered", "action"].includes(r.status) ? t[`taskSug_${r.reply.suggest}`] : "") || t[`task_${r.status}`] || "";
-    const body = rows.map((r) => this._tableRow(r, false, task(r))).join("");
+    const body = rows.map((r) => this._tableRow(r, false, task(r), false)).join("");
     return `<section class="widget w-full"><div class="card">
       <div class="chead"><h2>${esc(t.tabTasks)}</h2><span class="muted">${fmtNum(rows.length)}</span></div>
       <div class="scroll"><table class="dtable stack tasktable" data-table="tasks"><thead><tr><th>${esc(t.colName)}</th><th class="c-region">${esc(t.colTask)}</th><th>${esc(t.colStatus)}</th><th class="num">${esc(t.colDate)}</th></tr></thead><tbody>${body}</tbody></table></div>${W.pagerSlot("tasks")}
