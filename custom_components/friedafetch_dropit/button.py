@@ -1,4 +1,4 @@
-"""The button "Aus!": starts a round (queues every broker in scope that has no running request)."""
+"""The button "Aus!": starts a round (queues every broker in scope that has no running request). Admins only."""
 
 from __future__ import annotations
 
@@ -21,4 +21,6 @@ class DropItRound(DropItEntity, ButtonEntity):
     _attr_icon = "mdi:paw"
 
     async def async_press(self) -> None:
+        # letters leave in the user's name: the same rule as the admin service start_round
+        await self.async_require_admin()
         self.campaign.start_round()

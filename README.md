@@ -173,8 +173,8 @@ the event.
 
 See [SECURITY.md](https://github.com/nadeo360/friedafetch-dropit/blob/main/SECURITY.md). In short: your details stay in Home Assistant and are hidden in diagnostics. Letters
 go only to addresses from the company list (shipped, or an update you applied after reviewing it), never to addresses
-taken from incoming mail. All panel commands
-and the action are for admins only.
+taken from incoming mail. All panel commands, the action, the button and ticking off a task are for admins only;
+the task list names the company, never the subject of its reply.
 
 ## Development
 
