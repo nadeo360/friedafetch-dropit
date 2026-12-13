@@ -82,9 +82,7 @@ const STYLE = `
   a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border-radius: 6px; text-decoration: none; }
   a.btn.secondary { color: var(--primary-color); border: 1px solid var(--primary-color); }
   .acts details.menu { align-self: center; position: relative; }
-  .tabs.accounts { margin-bottom: 16px; }
-  .tabs.accounts .tab { font: inherit; }
-  .tabs.accounts .label ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+  .toolbar select.account { margin-right: 10px; min-width: 0; max-width: min(280px, 45vw); }
   .acts details.menu .menu-list { left: 0; right: auto; }
   .hist { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
   .hist li { display: flex; gap: 10px; padding: 2px 0; }
@@ -262,12 +260,10 @@ class DropItPanel extends HTMLElement {
   _accounts() {
     const d = this._s.data;
     if (!d || (d.entries || []).length < 2) return "";
-    return `<div class="tabs accounts" role="tablist" aria-label="${esc(this.t.accountsLabel)}">${d.entries
-      .map((e) => {
-        const on = e.entry_id === d.entry_id;
-        return `<button class="tab ${on ? "active" : ""}" role="tab" aria-selected="${on}" data-action="account" data-id="${esc(e.entry_id)}"><span class="label">${ico("account-circle-outline")}${esc(e.label)}</span><span class="meta">${esc(e.address || e.title)}</span></button>`;
-      })
-      .join("")}</div>`;
+    const opts = d.entries
+      .map((e) => `<option value="${esc(e.entry_id)}" ${e.entry_id === d.entry_id ? "selected" : ""}>${esc(e.label)}${e.address ? ` · ${esc(e.address)}` : ""}</option>`)
+      .join("");
+    return `<select class="fsel account" data-filter="account" aria-label="${esc(this.t.accountsLabel)}">${opts}</select>`;
   }
 
   _notes() {
@@ -296,13 +292,27 @@ class DropItPanel extends HTMLElement {
     ];
     const stat = (k, v, sub = "") => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(fmtNum(v))}</div>${sub ? `<div class="s">${esc(sub)}</div>` : ""}</div>`;
     const legend = parts.map((p) => `<span><i style="background:${p.color}"></i>${esc(p.label)} ${esc(fmtNum(p.value))}</span>`).join("");
+    // what goes out next (in the server's order) and which answers are due next: two different things
+    const byId = new Map((d.rows || []).map((r) => [r.id, r]));
+    const queue = (s.queue_next || []).map((id) => byId.get(id)).filter(Boolean);
+    const waitNote = s.waiting && queue.length ? `<p class="muted" style="margin:0 0 8px;font-size:13px">${esc(t[`qwait_${s.waiting}`] || "")}</p>` : "";
+    const queued = queue.length
+      ? `${waitNote}<ul class="upcoming">${queue
+          .map(
+            (r, i) =>
+              `<li><span class="st t-info">${ico(r.status === "remind" ? "bell-outline" : "email-fast-outline")}${esc(r.status === "remind" ? t.qReminder : t.qRequest)}</span><span class="grow">${esc(r.name)}</span><span class="when">${esc(i === 0 && !s.waiting ? t.qFirst : `#${i + 1}`)}</span></li>`,
+          )
+          .join("")}</ul>${s.queued > queue.length ? `<p class="muted" style="margin:8px 0 0;font-size:13px">${esc(fmt(t.qMore, fmtNum(s.queued - queue.length)))}</p>` : ""}`
+      : `<p class="muted">${esc(t.queueEmpty)}</p>`;
     const upcoming = (d.rows || [])
       .filter((r) => r.status === "sent" || r.status === "reminded")
       .map((r) => ({ r, at: r.status === "sent" ? r.due_at : r.reminder_due }))
       .sort((a, b) => String(a.at).localeCompare(String(b.at)))
-      .slice(0, 6);
+      .slice(0, 5);
     const next = upcoming.length
-      ? `<ul class="upcoming">${upcoming.map(({ r, at }) => `<li>${this._status(r)}<span class="grow">${esc(r.name)}</span><span class="when">${esc(fmtDate(at))}</span></li>`).join("")}</ul>`
+      ? `<ul class="upcoming">${upcoming
+          .map(({ r, at }) => `<li><span class="grow">${esc(r.name)}</span><span class="when">${esc(fmt(r.status === "sent" ? t.dueAnswer : t.dueReminder, fmtDate(at)))}</span></li>`)
+          .join("")}</ul>`
       : `<p class="muted">${esc(t.nextEmpty)}</p>`;
     return `
       <section class="widget w-full"><div class="card">
@@ -317,6 +327,7 @@ class DropItPanel extends HTMLElement {
           <button class="secondary ib" data-action="scan" ${this._s.busy ? "disabled" : ""}>${ico("email-search-outline")}${esc(t.scanNow)}</button></div>
         <p class="muted" style="margin:10px 0 0;font-size:12px">${esc(fmt(t.lastScan, s.last_scan ? fmtDateTime(s.last_scan) : "–"))} · ${esc(fmt(t.catalog, s.catalog))}</p>
       </div></section>
+      <section class="widget w-half"><div class="card"><div class="chead"><h2>${esc(t.queueTitle)}</h2><span class="muted">${esc(fmtNum(s.queued))}</span></div>${queued}</div></section>
       <section class="widget w-half"><div class="card"><div class="chead"><h2>${esc(t.next)}</h2></div>${next}</div></section>`;
   }
 
@@ -395,7 +406,8 @@ class DropItPanel extends HTMLElement {
       `<button class="${cls} ib" data-action="${action}" data-id="${id}" ${extra} ${this._s.busy ? "disabled" : ""}>${ico(icon)}${esc(label)}</button>`;
     const out = [];
     // push this one company: to the front of the queue, out at once if limits and hours allow
-    if (r.email && ["new", "failed", "queued"].includes(r.status) || (r.email && r.status === "done" && r.in_scope))
+    if (this._s.pushing === r.id) out.push(`<span class="working" role="status"><span class="spinner"></span>${esc(t.pushing)}</span>`);
+    else if ((r.email && ["new", "failed", "queued"].includes(r.status)) || (r.email && r.status === "done" && r.in_scope))
       out.push(b("push", "send-outline", r.status === "queued" ? t.pushQueued : r.status === "new" ? t.pushNew : t.pushAgain, ""));
     if (r.email) out.push(b("letter", "file-document-outline", t.showLetter, "secondary", 'data-kind="request"'));
     if (["reminded", "overdue", "remind"].includes(r.status)) out.push(b("letter", "bell-outline", t.showReminder, "secondary", 'data-kind="reminder"'));
@@ -476,13 +488,13 @@ class DropItPanel extends HTMLElement {
     else if (!d) body = `<div class="card"><p>${esc(s.error || t.notSetUp)}</p></div>`;
     else {
       const content = { overview: () => this._overview(), brokers: () => this._brokers(), tasks: () => this._tasks() }[tab] || (() => this._overview());
-      body = `${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._accounts()}${this._notes()}${content()}`;
+      body = `${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._notes()}${content()}`;
     }
     const mode = d ? `<span class="mode ${d.summary.live ? "live" : "test"}">${esc(d.summary.live ? t.liveMode : t.testMode)}</span>` : "";
     W.mount(
       this.shadowRoot,
       `<style>${W.UI_STYLE}${STYLE}</style>
-      <div class="toolbar"><ha-menu-button></ha-menu-button><img src="${esc(ICON_URL)}" alt=""><span>${esc(t.title)}</span><span class="grow"></span>${mode}</div>
+      <div class="toolbar"><ha-menu-button></ha-menu-button><img src="${esc(ICON_URL)}" alt=""><span>${esc(t.title)}</span><span class="grow"></span>${this._accounts()}${mode}</div>
       ${d ? W.renderTabs(this._tabs(), tab, t.tabsLabel) : ""}
       <div class="content widgets" ${d ? `role="tabpanel" id="tabpanel" aria-labelledby="tab-${tab}"` : ""}>${body}</div>${this._letterModal()}${W.renderConfirm(s.confirm, t)}`
     );
@@ -503,6 +515,7 @@ class DropItPanel extends HTMLElement {
       this._pages.brokers = 0;
       this._render();
     });
+    root.querySelector('select[data-filter="account"]')?.addEventListener("change", (ev) => this._account(ev.target.value));
     root.querySelector('select[data-filter="region"]')?.addEventListener("change", (ev) => {
       this._f.region = ev.target.value;
       this._pages.brokers = 0;
@@ -511,19 +524,20 @@ class DropItPanel extends HTMLElement {
     if (tab === "brokers") W.applyPaging(root, this._layout, "brokers", this._pages, t, 25);
   }
 
+  _account(id) {
+    if (!id || id === this._s.data?.entry_id) return;
+    this._s.entry = id;
+    this._layout.setOpt("account", "entry", id);
+    this._s.open = null;
+    this._pages.brokers = 0;
+    this._load();
+  }
+
   async _click(ev, el) {
     const t = this.t;
     const a = el.dataset.action;
     const id = el.dataset.id;
     el.closest("details.menu")?.removeAttribute("open");
-    if (a === "account") {
-      if (id === this._s.data?.entry_id) return;
-      this._s.entry = id;
-      this._layout.setOpt("account", "entry", id);
-      this._s.open = null;
-      this._pages.brokers = 0;
-      return this._load();
-    }
     if (a === "seg") {
       this._f.seg = el.dataset.v;
       this._pages.brokers = 0;
@@ -558,10 +572,18 @@ class DropItPanel extends HTMLElement {
       return;
     }
     if (a?.startsWith("done-")) return this._do({ type: "friedafetch_dropit/mark", broker: id, action: "done", outcome: a.slice(5) });
-    if (a === "push")
-      return this._do({ type: "friedafetch_dropit/push", broker: id }, (r) =>
-        W.toast(this, r.sent ? t.pushSent : fmt(t.pushWaiting, t[`wait_${r.waiting || "queue"}`] || t.wait_queue)),
-      );
+    if (a === "push") {
+      this._s.pushing = id; // a letter takes a few seconds through iCloud: show that it is on its way
+      try {
+        await this._do({ type: "friedafetch_dropit/push", broker: id }, (r) =>
+          W.toast(this, r.sent ? t.pushSent : fmt(t.pushWaiting, t[`wait_${r.waiting || "queue"}`] || t.wait_queue)),
+        );
+      } finally {
+        this._s.pushing = null;
+        this._render();
+      }
+      return;
+    }
     if (a?.startsWith("mark-")) return this._do({ type: "friedafetch_dropit/mark", broker: id, action: a.slice(5) });
     if (a === "mark") return this._do({ type: "friedafetch_dropit/mark", broker: id, action: el.dataset.mark });
     if (a === "exclude") {

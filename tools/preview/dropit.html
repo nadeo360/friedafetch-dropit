@@ -32,7 +32,7 @@ const summary = () => {
   for (const s of ["new","queued","sent","remind","reminded","overdue","answered","action","form","failed","done","excluded"]) counts[s] = rows.filter((r) => r.status === s).length;
   return { counts, in_scope: rows.length, open: counts.sent + counts.remind + counts.reminded, todo: counts.answered + counts.overdue + counts.action + counts.form + counts.failed,
     done: counts.done, queued: counts.queued + counts.remind, sent_today: q.get("empty") ? 0 : 14, daily_limit: 20, live, blocked: null, last_error: null, paused_until: null,
-    last_scan: new Date(Date.now() - 600000).toISOString(), repeat_months: 6, catalog: "2026.12.13", send_hours: [7, 21] };
+    queue_next: rows.filter((r) => r.status === "queued").sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0)).slice(0, 5).map((r) => r.id), waiting: null, last_scan: new Date(Date.now() - 600000).toISOString(), repeat_months: 6, catalog: "2026.12.13", send_hours: [7, 21] };
 };
 const letter = (id, kind) => {
   const r = rows.find((x) => x.id === id);
@@ -50,7 +50,7 @@ el.hass = { language: "de", locale: { language: q.get("lang") || "de" }, states:
   if (m.type === "friedafetch_dropit/state") return { version: "dev", entries: [{ entry_id: "e1", title: "Drop It (privat)", label: "privat", address: "erika@example.org" }, ...(q.get("two") ? [{ entry_id: "e2", title: "Drop It (Familie)", label: "Familie", address: "familie@example.org" }] : [])], entry_id: m.entry_id === "e2" && q.get("two") ? "e2" : "e1", own_address: "erika@example.org", summary: summary(), rows: structuredClone(rows) };
   if (m.type === "friedafetch_dropit/letter") return letter(m.broker, m.kind);
   if (m.type === "friedafetch_dropit/round") { let n = 0; rows.forEach((r) => { if (r.status === "new" && r.email) { r.status = "queued"; n++; } }); return { queued: n }; }
-  if (m.type === "friedafetch_dropit/push") { const r = rows.find((x) => x.id === m.broker); r.status = "queued"; return { sent: false, status: "queued", waiting: "gap" }; }
+  if (m.type === "friedafetch_dropit/push") { await new Promise((ok) => setTimeout(ok, 2500)); const r = rows.find((x) => x.id === m.broker); r.status = "queued"; r.priority = true; return { sent: false, status: "queued", waiting: "gap" }; }
   if (m.type === "friedafetch_dropit/scan") return { changed: 0 };
   if (m.type === "friedafetch_dropit/mark") { const r = rows.find((x) => x.id === m.broker); r.status = m.action === "done" ? "done" : m.action === "exclude" ? "excluded" : m.action === "resend" ? "queued" : m.action === "action" ? "action" : "new"; if (m.outcome) r.outcome = m.outcome; return { status: r.status }; }
   throw { code: "unknown_command", message: m.type };

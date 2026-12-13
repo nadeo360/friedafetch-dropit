@@ -252,6 +252,8 @@ class Campaign:
             "repeat_months": self.repeat_months,
             "catalog": self.catalog.version,
             "send_hours": list(SEND_HOURS),
+            "queue_next": self.queue()[:5],
+            "waiting": self.waiting_for(now),
         }
 
     def rows(self) -> list[dict[str, Any]]:
@@ -360,22 +362,21 @@ class Campaign:
         if changed:
             self._save()
 
+    def queue(self) -> list[str]:
+        """The letters still to go out, in the order they leave: pushed brokers, reminders, then the round."""
+
+        def order(kr: tuple[str, dict[str, Any]]) -> tuple[str, int, str]:
+            return (str(kr[1].get("queued_at") or ""), int(kr[1].get("seq") or 0), kr[0])
+
+        items = list(self.records.items())
+        pushed = sorted(((k, r) for k, r in items if r.get("status") == ST_QUEUED and r.get("priority")), key=order)
+        reminders = [(k, r) for k, r in items if r.get("status") == ST_REMIND]
+        rest = sorted(((k, r) for k, r in items if r.get("status") == ST_QUEUED and not r.get("priority")), key=order)
+        return [k for k, _ in pushed + reminders + rest]
+
     def _next(self) -> tuple[str, dict[str, Any]] | None:
-        """Brokers the user pushed first, then reminders (their deadline runs), then the queue in the order it was filled."""
-        pushed = sorted(
-            ((k, r) for k, r in self.records.items() if r.get("status") == ST_QUEUED and r.get("priority")),
-            key=lambda kr: (str(kr[1].get("queued_at") or ""), kr[0]),
-        )
-        if pushed:
-            return pushed[0]
-        reminders = [(k, r) for k, r in self.records.items() if r.get("status") == ST_REMIND]
-        if reminders:
-            return reminders[0]
-        queued = sorted(
-            ((k, r) for k, r in self.records.items() if r.get("status") == ST_QUEUED),
-            key=lambda kr: (str(kr[1].get("queued_at") or ""), int(kr[1].get("seq") or 0), kr[0]),
-        )
-        return queued[0] if queued else None
+        queue = self.queue()
+        return (queue[0], self.records[queue[0]]) if queue else None
 
     def waiting_for(self, now: datetime | None = None) -> str | None:
         """Why the next letter cannot go out right now (blocked, paused, hours, limit, gap), or None."""

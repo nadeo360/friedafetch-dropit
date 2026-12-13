@@ -216,3 +216,13 @@ async def test_push_one_broker_goes_first_and_at_once(hass: HomeAssistant, catal
     night = NOON.replace(hour=22)
     c2 = make(hass, catalog, FakeMail())
     assert (await c2.async_push("da-acme", night))["waiting"] == "hours"
+
+
+async def test_queue_order_in_the_summary(hass: HomeAssistant, catalog: Catalog) -> None:
+    c = make(hass, catalog)
+    c.start_round(NOON)
+    assert c.summary(NOON)["queue_next"] == ["da-acme", "da-adtech", "ca-1"]
+    c.mark("ca-1", "resend", now=NOON)  # pushed: first
+    summary = c.summary(NOON)
+    assert summary["queue_next"][0] == "ca-1" and summary["waiting"] is None
+    assert c.summary(NOON.replace(hour=23))["waiting"] == "hours"
