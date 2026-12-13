@@ -54,11 +54,19 @@ def async_remove_frontend(hass: HomeAssistant) -> None:
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
 
 
-def _entry(hass: HomeAssistant, entry_id: str | None) -> ConfigEntry:
+def _entry(hass: HomeAssistant, entry_id: str | None, *, fallback: bool = False) -> ConfigEntry:
+    """The entry the panel works on. Only reading falls back to the first one: a letter never goes from another account."""
     entries = list(hass.config_entries.async_loaded_entries(DOMAIN))
     if not entries:
         raise CampaignError("Frieda Drop It is not set up")
-    return next((e for e in entries if e.entry_id == entry_id), entries[0]) if entry_id else entries[0]
+    if not entry_id:
+        return entries[0]
+    found = next((e for e in entries if e.entry_id == entry_id), None)
+    if found is None:
+        if fallback:
+            return entries[0]
+        raise CampaignError("This Drop It account is no longer set up")
+    return found
 
 
 def _ws_errors(func):
@@ -79,10 +87,15 @@ def _ws_errors(func):
 @_ws_errors
 async def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Summary and all brokers with their requests (the panel filters and pages them itself)."""
-    entry = _entry(hass, msg.get("entry_id"))
+    entry = _entry(hass, msg.get("entry_id"), fallback=True)
     campaign = entry.runtime_data.campaign
     entries = [
-        {"entry_id": e.entry_id, "title": e.title, "label": e.runtime_data.label}
+        {
+            "entry_id": e.entry_id,
+            "title": e.title,
+            "label": e.runtime_data.label,
+            "address": e.runtime_data.campaign.own_address,
+        }
         for e in hass.config_entries.async_loaded_entries(DOMAIN)
     ]
     connection.send_result(

@@ -151,3 +151,40 @@ async def test_diagnostics_hide_the_person(hass: HomeAssistant, sent: AsyncMock,
         assert secret not in text, secret
     assert diag["person_complete"] is True
     assert diag["records"]["by_status"]["queued"] > 0
+
+
+async def test_two_accounts_in_the_panel(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, sent: AsyncMock, inbox: AsyncMock
+) -> None:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry  # noqa: PLC0415
+
+    first = await setup_core(hass)
+    second = MockConfigEntry(
+        domain="friedafetch",
+        title="zweit@icloud.com",
+        unique_id="zweit@icloud.com",
+        data={"apple_id": "zweit@icloud.com", "app_password": "abcd-efgh-ijkl-mnop"},
+    )
+    second.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(second.entry_id)
+    await hass.async_block_till_done()
+    one = await setup_dropit(hass, first)
+    two = await setup_dropit(hass, second)
+    ws = await hass_ws_client(hass)
+
+    async def call(**msg: Any) -> dict[str, Any]:
+        await ws.send_json_auto_id(msg)
+        return await ws.receive_json()
+
+    state = (await call(type=f"{DOMAIN}/state", entry_id=two.entry_id))["result"]
+    assert state["entry_id"] == two.entry_id
+    assert {e["entry_id"] for e in state["entries"]} == {one.entry_id, two.entry_id}
+    assert all(e["address"] for e in state["entries"])
+    gone = (await call(type=f"{DOMAIN}/state", entry_id="gone"))["result"]
+    assert gone["entry_id"] == one.entry_id  # reading falls back to the first account
+    broker = next(r for r in state["rows"] if r["email"])
+    refused = await call(type=f"{DOMAIN}/push", entry_id="gone", broker=broker["id"])
+    assert not refused["success"] and refused["error"]["code"] == "dropit_error"  # never from another account
+    assert (await call(type=f"{DOMAIN}/round", entry_id=two.entry_id))["success"]
+    assert two.runtime_data.campaign.counts().get("queued")
+    assert not one.runtime_data.campaign.counts().get("queued")

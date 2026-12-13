@@ -82,6 +82,9 @@ const STYLE = `
   a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border-radius: 6px; text-decoration: none; }
   a.btn.secondary { color: var(--primary-color); border: 1px solid var(--primary-color); }
   .acts details.menu { align-self: center; position: relative; }
+  .tabs.accounts { margin-bottom: 16px; }
+  .tabs.accounts .tab { font: inherit; }
+  .tabs.accounts .label ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
   .acts details.menu .menu-list { left: 0; right: auto; }
   .hist { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
   .hist li { display: flex; gap: 10px; padding: 2px 0; }
@@ -196,13 +199,15 @@ class DropItPanel extends HTMLElement {
   }
 
   _ws(msg) {
-    const entry = this._s.data?.entry_id;
+    // the account chosen in the panel (one Drop It entry per Frieda account), remembered per user
+    const entry = this._s.entry || this._layout?.opt("account", "entry", null) || this._s.data?.entry_id;
     return this._hass.callWS(entry ? { entry_id: entry, ...msg } : msg);
   }
 
   async _load() {
     try {
       this._s.data = await this._ws({ type: "friedafetch_dropit/state" });
+      this._s.entry = this._s.data.entry_id; // a remembered account that is gone falls back to the first one
       this._s.error = null;
     } catch (err) {
       this._s.error = err?.message || String(err);
@@ -252,6 +257,17 @@ class DropItPanel extends HTMLElement {
       default:
         return r.sent_at ? fmtDate(r.sent_at) : "–";
     }
+  }
+
+  _accounts() {
+    const d = this._s.data;
+    if (!d || (d.entries || []).length < 2) return "";
+    return `<div class="tabs accounts" role="tablist" aria-label="${esc(this.t.accountsLabel)}">${d.entries
+      .map((e) => {
+        const on = e.entry_id === d.entry_id;
+        return `<button class="tab ${on ? "active" : ""}" role="tab" aria-selected="${on}" data-action="account" data-id="${esc(e.entry_id)}"><span class="label">${ico("account-circle-outline")}${esc(e.label)}</span><span class="meta">${esc(e.address || e.title)}</span></button>`;
+      })
+      .join("")}</div>`;
   }
 
   _notes() {
@@ -460,7 +476,7 @@ class DropItPanel extends HTMLElement {
     else if (!d) body = `<div class="card"><p>${esc(s.error || t.notSetUp)}</p></div>`;
     else {
       const content = { overview: () => this._overview(), brokers: () => this._brokers(), tasks: () => this._tasks() }[tab] || (() => this._overview());
-      body = `${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._notes()}${content()}`;
+      body = `${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._accounts()}${this._notes()}${content()}`;
     }
     const mode = d ? `<span class="mode ${d.summary.live ? "live" : "test"}">${esc(d.summary.live ? t.liveMode : t.testMode)}</span>` : "";
     W.mount(
@@ -500,6 +516,14 @@ class DropItPanel extends HTMLElement {
     const a = el.dataset.action;
     const id = el.dataset.id;
     el.closest("details.menu")?.removeAttribute("open");
+    if (a === "account") {
+      if (id === this._s.data?.entry_id) return;
+      this._s.entry = id;
+      this._layout.setOpt("account", "entry", id);
+      this._s.open = null;
+      this._pages.brokers = 0;
+      return this._load();
+    }
     if (a === "seg") {
       this._f.seg = el.dataset.v;
       this._pages.brokers = 0;
