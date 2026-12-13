@@ -591,10 +591,10 @@ class Campaign:
         """The inbox and the spam folder: providers often file the companies' answers (ticket systems, notices in
         English) as spam, and many bounces land there too."""
         boxes = ["INBOX"]
-        special: Any = getattr(self.mail, "async_special_mailbox", None)
-        if callable(special):
+        mail: Any = self.mail
+        if hasattr(mail, "async_special_mailbox"):
             try:
-                junk = await special("junk")
+                junk = await mail.async_special_mailbox("junk")
             except Exception as err:  # noqa: BLE001 - without a folder list, the inbox alone
                 _LOGGER.debug("Could not find the spam folder: %s", err)
                 junk = None
