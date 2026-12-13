@@ -125,7 +125,14 @@ class FakeMail:
         return self.folders
 
     async def async_get_message(self, mailbox: str, uid: int, **_: Any) -> dict[str, Any]:
-        return {"body": self.bodies.get(uid, "")}
+        found = next((m for m in self.inbox if m["uid"] == uid and m.get("mailbox", "INBOX") == mailbox), None)
+        if found is None and uid not in self.bodies:
+            raise LookupError("no such message")
+        return {
+            **(found or {}),
+            "body": self.bodies.get(uid, ""),
+            "attachments": [{"filename": "Bestaetigung.pdf"}] if found else [],
+        }
 
     def reply(
         self, uid: int, sender: str, subject: str, date: str = "2027-01-10T10:00:00+01:00", mailbox: str = "INBOX"

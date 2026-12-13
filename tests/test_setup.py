@@ -252,3 +252,14 @@ async def test_sending_settings_from_the_panel(
         {"type": f"{DOMAIN}/sending", "entry_id": entry.entry_id, "daily_limit": 51, "test_mode": True}
     )
     assert not (await ws.receive_json())["success"]  # above the hard maximum
+
+
+async def test_reading_a_reply_needs_one(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, sent: AsyncMock, inbox: AsyncMock
+) -> None:
+    core = await setup_core(hass)
+    entry = await setup_dropit(hass, core)
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": f"{DOMAIN}/reply", "entry_id": entry.entry_id, "broker": "da-adtech"})
+    result = await ws.receive_json()
+    assert not result["success"] and "No reply" in result["error"]["message"]

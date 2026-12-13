@@ -52,6 +52,12 @@ el.hass = { language: "de", locale: { language: q.get("lang") || "de" }, states:
   if (m.type === "frontend/set_user_data") { userData[m.key] = structuredClone(m.value); return null; }
   if (m.type === "friedafetch_dropit/state") return { version: "dev", entries: [{ entry_id: "e1", title: "Drop It (privat)", label: "privat", name: "Privat", provider: "icloud", address: "erika@example.org" }, ...(q.get("two") ? [{ entry_id: "e2", title: "Drop It (Familie)", label: "Familie", name: "Familie", provider: "gmail", address: "familie@example.org" }] : [])], available: q.get("pending") ? [{ entry_id: "c9", name: "Telekom", provider: "telekom" }] : [], entry_id: m.entry_id === "e2" && q.get("two") ? "e2" : "e1", own_address: "erika@example.org", summary: summary(), rows: structuredClone(rows) };
   if (m.type === "friedafetch_dropit/letter") return letter(m.broker, m.kind);
+  if (m.type === "friedafetch_dropit/reply") {
+    await new Promise((ok) => setTimeout(ok, 700));
+    const r = rows.find((x) => x.id === m.broker);
+    return { from: r.reply.from, subject: r.reply.subject, date: r.reply.date, mailbox: r.reply.mailbox || "Junk", attachments: ["Bestaetigung.pdf"], suspicious: false, truncated: false,
+      body: `Sehr geehrte Frau Mustermann,\n\nvielen Dank für Ihre Anfrage (Zeichen ${r.ref}).\n\nWir haben Ihre Daten gemäß Art. 17 DSGVO gelöscht und Ihre Adresse in unsere Sperrliste aufgenommen, damit Sie künftig keine Werbung mehr von uns erhalten.\n\nMit freundlichen Grüßen\nIhr Datenschutz-Team` };
+  }
   if (m.type === "friedafetch_dropit/round") { let n = 0; rows.forEach((r) => { if (r.status === "new" && r.email) { r.status = "queued"; n++; } }); return { queued: n }; }
   if (m.type === "friedafetch_dropit/push") { await new Promise((ok) => setTimeout(ok, 2500)); const r = rows.find((x) => x.id === m.broker); r.status = "queued"; r.priority = true; return { sent: false, status: "queued", waiting: "gap" }; }
   if (m.type === "friedafetch_dropit/sending") { await new Promise((ok) => setTimeout(ok, 600)); dailyLimit = m.daily_limit; live = !m.test_mode; return { daily_limit: m.daily_limit, test_mode: m.test_mode }; }

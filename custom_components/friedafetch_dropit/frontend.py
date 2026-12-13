@@ -50,6 +50,7 @@ async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
         ws_catalog_apply,
         ws_catalog_discard,
         ws_sending,
+        ws_reply,
     ):
         websocket_api.async_register_command(hass, command)
     await panel_custom.async_register_panel(
@@ -366,3 +367,15 @@ async def ws_sending(hass: HomeAssistant, connection: websocket_api.ActiveConnec
     options.pop("live", None)  # the switch of 0.2.0 and before
     hass.config_entries.async_update_entry(entry, options=options)
     connection.send_result(msg["id"], {"daily_limit": msg["daily_limit"], "test_mode": msg["test_mode"]})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/reply", vol.Optional("entry_id"): str, vol.Required("broker"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_reply(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """The company's reply as plain text, read from the mailbox when the user opens it."""
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    connection.send_result(msg["id"], await campaign.async_read_reply(msg["broker"]))

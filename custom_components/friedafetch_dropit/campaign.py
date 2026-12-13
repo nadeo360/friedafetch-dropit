@@ -580,6 +580,7 @@ class Campaign:
                     "subject": subject[:200],
                     "date": summary.get("date"),
                     "uid": summary.get("uid"),
+                    "message_id": summary.get("message_id"),
                     "mailbox": summary.get("mailbox") or "INBOX",
                     "suspicious": bool(summary.get("suspicious")),
                 }
@@ -617,6 +618,72 @@ class Campaign:
                 and str(b.get("name")) not in SKIP_FOLDERS
             ]
         return list(dict.fromkeys(wanted))[:MAX_SCAN_FOLDERS]
+
+    async def async_read_reply(self, broker_id: str) -> dict[str, Any]:
+        """The company's reply as plain text, read from the mailbox only when the user opens it (nothing is stored).
+        Moved since the scan (into a folder, the trash), it is looked up again by sender and found by its message id."""
+        record = self.records.get(broker_id)
+        reply = (record or {}).get("reply")
+        if not record or not reply:
+            raise CampaignError("No reply for this company")
+        message = await self._fetch_reply(reply)
+        if message is None:
+            found = await self._find_reply(reply)
+            if found:
+                reply["mailbox"], reply["uid"] = found
+                self._save()
+                message = await self._fetch_reply(reply)
+        if message is None:
+            raise CampaignError("reply_gone")
+        return {
+            "from": reply.get("from"),
+            "subject": message.get("subject") or reply.get("subject"),
+            "date": message.get("date") or reply.get("date"),
+            "mailbox": reply.get("mailbox"),
+            "body": str(message.get("body") or ""),
+            "truncated": bool(message.get("body_truncated")),
+            "attachments": [
+                str(a.get("filename") or "") for a in message.get("attachments") or [] if a.get("filename")
+            ],
+            "suspicious": bool(message.get("suspicious") or reply.get("suspicious")),
+        }
+
+    async def _fetch_reply(self, reply: dict[str, Any]) -> dict[str, Any] | None:
+        if reply.get("uid") is None:
+            return None
+        try:
+            message = await self.mail.async_get_message(
+                reply.get("mailbox") or "INBOX", int(reply["uid"]), max_chars=50000
+            )
+        except Exception as err:  # noqa: BLE001 - moved or deleted: looked up again
+            _LOGGER.debug("Could not read the reply: %s", err)
+            return None
+        wanted = reply.get("message_id")
+        if wanted and message.get("message_id") and message.get("message_id") != wanted:
+            return None  # another message got this uid
+        return message
+
+    async def _find_reply(self, reply: dict[str, Any]) -> tuple[str, int] | None:
+        sender = str(reply.get("from") or "")
+        if not sender:
+            return None
+        date = _parse(reply.get("date"))
+        since = date - timedelta(days=1) if date else None
+        for mailbox in await self._scan_mailboxes():
+            try:
+                found = await self.mail.async_search(mailbox, sender=sender, since=since, limit=50)
+            except Exception as err:  # noqa: BLE001 - a folder that cannot be searched is skipped
+                _LOGGER.debug("Could not search %s: %s", mailbox, err)
+                continue
+            for summary in found:
+                same = (
+                    summary.get("message_id") == reply["message_id"]
+                    if reply.get("message_id")
+                    else str(summary.get("subject") or "")[:200] == reply.get("subject")
+                )
+                if same and summary.get("uid") is not None:
+                    return str(summary.get("mailbox") or mailbox), int(summary["uid"])
+        return None
 
     async def _bounce(self, summary: dict[str, Any], by_ref: dict[str, str], now: datetime) -> int:
         try:

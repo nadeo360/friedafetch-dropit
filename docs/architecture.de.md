@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.2.4 (Dezember 2026), Frieda 3.0.1.
+[arc42](https://arc42.org). Stand: Drop It 0.2.5 (Dezember 2026), Frieda 3.0.1.
 
 ---
 
@@ -74,7 +74,7 @@ eigenen Home Assistant:
 |---|---|---|
 | Frieda (`friedafetch`) | Python, `ICloudClients` des Kontos | eigene IMAP-Verbindung, `async_send`, `async_search`, `async_get_message` |
 | Mail-Anbieter des Kontos | SMTP (TLS oder STARTTLS), IMAP (TLS) über Frieda | Briefe senden, Posteingang lesen |
-| Browser (Panel) | Home-Assistant-Websocket, nur Admins | `friedafetch_dropit/state`, `round`, `push`, `mark`, `letter`, `scan`, `sending` (Briefe pro Tag, Testmodus → Optionen) |
+| Browser (Panel) | Home-Assistant-Websocket, nur Admins | `friedafetch_dropit/state`, `round`, `push`, `mark`, `letter`, `scan`, `sending` (Briefe pro Tag, Testmodus → Optionen), `reply` |
 | Automationen | Entitäten, Aktion, Ereignis | Zähler, Button, To-do-Liste, `friedafetch_dropit_event` |
 | Quellen der Liste | nur beim Bau (`scripts/build_catalog.py`) | datenanfragen/data (Git), CPPA-Register (CSV) |
 

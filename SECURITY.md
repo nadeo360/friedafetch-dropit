@@ -43,7 +43,8 @@ Drop It writes formal letters in the user's name to several hundred companies. T
 - **Reading mail.** The reply scan reads sender and subject of recent messages in the account's folders except sent mail, drafts and the outbox (Frieda's search), never the
   content – except for bounces from `mailer-daemon`/`postmaster`, whose text is searched for the reference. Subjects of
   replies are stored (at most 200 characters) and shown escaped in the panel; Frieda's injection check marks
-  suspicious ones.
+  suspicious ones. *Read reply* (admins only) fetches one reply's text when you open it, shows it as escaped plain
+  text without links or images and stores nothing of it.
 - **Admins only.** The sidebar panel, all websocket commands (`friedafetch_dropit/*`) and the action
   `friedafetch_dropit.start_round` require an administrator. Inputs are validated by schema (fixed action names and
   outcomes); text fields are limited to 500 characters.
@@ -122,7 +123,8 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
 - **Mail lesen.** Die Suche nach Antworten liest Absender und Betreff neuer Mails in den Ordnern des Kontos außer Gesendet, Entwürfe und Ausgang (Friedas Suche), nie
   den Inhalt – außer bei Rückläufern von `mailer-daemon`/`postmaster`, deren Text nach dem Zeichen durchsucht wird.
   Betreffs von Antworten werden gespeichert (höchstens 200 Zeichen) und im Panel maskiert angezeigt; Friedas
-  Injection-Prüfung markiert verdächtige.
+  Injection-Prüfung markiert verdächtige. *Antwort lesen* (nur Admins) holt den Text einer Antwort, wenn du sie
+  öffnest, zeigt ihn maskiert als reinen Text ohne Links und Bilder und speichert nichts davon.
 - **Nur Admins.** Panel, alle Websocket-Befehle (`friedafetch_dropit/*`) und die Aktion
   `friedafetch_dropit.start_round` verlangen Admin-Rechte. Eingaben werden per Schema geprüft (feste Aktionen und
   Ergebnisse); Textfelder sind auf 500 Zeichen begrenzt.

@@ -51,7 +51,8 @@ Frieda connects to. No second password is needed.
 5. **Replies.** Every 30 minutes Drop It looks into every folder – inbox, spam, trash and own folders rules move
    mail into; not sent mail, drafts and the outbox (at Gmail, "All Mail", spam and trash are enough): it recognises replies by the reference in the subject or
    by the company's domain, and bounces by the reference in the returned letter. Only sender and subject are read;
-   Drop It opens the content only of bounces, to find the reference.
+   Drop It opens the content only of bounces, to find the reference. **Read reply** in the company's row shows you the
+   whole answer as plain text – fetched from the mailbox right then, found again even if you moved it since.
 6. **Repeat.** Many brokers buy data again. Settled companies automatically get a new letter after 6 months
    (adjustable, 0 = never).
 

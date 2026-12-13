@@ -53,7 +53,9 @@ Anbieter, den Frieda anbindet. Ein zweites Passwort ist nicht nötig.
    eigene Ordner, in die Regeln Mails verschieben; nicht in Gesendet, Entwürfe und Ausgang (bei Gmail genügen „Alle
    Nachrichten“, Spam und Papierkorb): Antworten erkennt es am Zeichen im Betreff oder
    an der Domain der Firma, Rückläufer am Zeichen im zurückgekommenen Brief. Gelesen werden nur Absender und
-   Betreff; den Inhalt öffnet Drop It nur bei Rückläufern, um das Zeichen zu finden.
+   Betreff; den Inhalt öffnet Drop It nur bei Rückläufern, um das Zeichen zu finden. **Antwort lesen** in der Zeile der
+   Firma zeigt dir die ganze Antwort als reinen Text – frisch aus dem Postfach geholt, auch wenn du sie inzwischen
+   verschoben hast.
 6. **Wiederholen.** Viele Händler kaufen Daten nach. Erledigte Firmen bekommen nach 6 Monaten (einstellbar, 0 = nie)
    automatisch einen neuen Brief.
 

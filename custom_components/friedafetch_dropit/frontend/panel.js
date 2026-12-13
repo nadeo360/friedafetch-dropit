@@ -450,6 +450,7 @@ class DropItPanel extends HTMLElement {
     if (this._s.pushing === r.id) out.push(`<span class="working" role="status"><span class="spinner"></span>${esc(t.pushing)}</span>`);
     else if ((r.email && ["new", "failed", "queued"].includes(r.status)) || (r.email && r.status === "done" && r.in_scope))
       out.push(b("push", "send-outline", r.status === "queued" ? t.pushQueued : r.status === "new" ? t.pushNew : t.pushAgain, ""));
+    if (r.reply) out.push(this._s.reading === r.id ? `<span class="working" role="status"><span class="spinner"></span>${esc(t.replyLoading)}</span>` : b("reply", "email-open-outline", t.readReply, r.status === "answered" ? "" : "secondary"));
     if (r.email) out.push(b("letter", "file-document-outline", t.showLetter, "secondary", 'data-kind="request"'));
     if (["reminded", "overdue", "remind"].includes(r.status)) out.push(b("letter", "bell-outline", t.showReminder, "secondary", 'data-kind="reminder"'));
     if (r.status === "overdue") out.push(b("letter", "gavel", t.showComplaint, "secondary", 'data-kind="complaint"'));
@@ -676,6 +677,24 @@ class DropItPanel extends HTMLElement {
     if (!l) return "";
     const t = this.t;
     const complaint = l.kind === "complaint";
+    if (l.kind === "reply") {
+      const meta = [
+        [t.replyFrom, l.from],
+        [t.letterSubject, l.subject],
+        [t.replyDate, l.date ? fmtDateTime(l.date) : ""],
+        [t.replyFolder, l.mailbox && l.mailbox !== "INBOX" ? l.mailbox : ""],
+        [t.replyAttachments, (l.attachments || []).join(", ")],
+      ];
+      return `<div class="modal-backdrop" data-action="letter-close"></div>
+      <div class="modal letter neutral" role="dialog" aria-modal="true" aria-labelledby="letter-title">
+        <div class="modal-head"><span class="modal-icon">${ico("email-open-outline")}</span><h3 id="letter-title">${esc(fmt(t.replyTitle, l.name))}</h3></div>
+        <dl class="meta">${meta.filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        ${l.suspicious ? `<p class="st t-err" style="margin:8px 0 0">${ico("shield-alert-outline")}${esc(t.replySuspicious)}</p>` : ""}
+        <pre>${esc(l.body || t.replyEmpty)}</pre>
+        ${l.truncated ? `<p class="muted" style="margin:6px 0 0;font-size:12px">${esc(t.replyTruncated)}</p>` : ""}
+        <div class="modal-actions"><button class="secondary ib" data-action="letter-copy">${ico("content-copy")}${esc(t.copy)}</button><button data-action="letter-close">${esc(t.close)}</button></div>
+      </div>`;
+    }
     return `<div class="modal-backdrop" data-action="letter-close"></div>
       <div class="modal letter neutral" role="dialog" aria-modal="true" aria-labelledby="letter-title">
         <div class="modal-head"><span class="modal-icon">${ico(complaint ? "gavel" : "file-document-outline")}</span><h3 id="letter-title">${esc(l.name)}</h3></div>
@@ -915,6 +934,20 @@ class DropItPanel extends HTMLElement {
       } catch (err) {
         this._s.error = err?.message || String(err);
       }
+      this._render();
+      this.shadowRoot.querySelector(".modal.letter button[data-action='letter-close']")?.focus();
+      return;
+    }
+    if (a === "reply") {
+      this._s.reading = id; // the mail comes from the mailbox: a moment, longer if it was moved since
+      this._render();
+      try {
+        const l = await this._ws({ type: "friedafetch_dropit/reply", broker: id });
+        this._s.letter = { ...l, kind: "reply", name: this._row(id)?.name || "" };
+      } catch (err) {
+        this._s.error = err?.message === "reply_gone" ? t.replyGone : err?.message || String(err);
+      }
+      this._s.reading = null;
       this._render();
       this.shadowRoot.querySelector(".modal.letter button[data-action='letter-close']")?.focus();
       return;

@@ -302,3 +302,30 @@ async def test_queue_order_in_the_summary(hass: HomeAssistant, catalog: Catalog)
     summary = c.summary(NOON)
     assert summary["queue_next"][0] == "ca-1" and summary["waiting"] is None
     assert c.summary(NOON.replace(hour=23))["waiting"] == "hours"
+
+
+async def test_reading_a_reply_and_finding_it_again_after_it_was_moved(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    mail.reply(7, "privacy@adtech.example", "Re: your request")
+    mail.bodies[7] = "We deleted your data."
+    await c.async_scan(NOON + timedelta(days=1))
+    read = await c.async_read_reply("da-adtech")
+    assert read["body"] == "We deleted your data." and read["attachments"] == ["Bestaetigung.pdf"]
+    assert read["from"] == "privacy@adtech.example" and read["mailbox"] == "INBOX"
+    # the user files it away: the uid of the scan is gone, the reply is found again by its message id
+    moved = mail.inbox.pop()
+    mail.inbox.append({**moved, "uid": 42, "mailbox": "Shop"})
+    mail.bodies[42] = mail.bodies.pop(7)
+    read = await c.async_read_reply("da-adtech")
+    assert read["mailbox"] == "Shop" and read["body"] == "We deleted your data."
+    assert c.records["da-adtech"]["reply"]["uid"] == 42
+    # deleted for good
+    mail.inbox.clear()
+    mail.bodies.clear()
+    with pytest.raises(CampaignError, match="reply_gone"):
+        await c.async_read_reply("da-adtech")
+    with pytest.raises(CampaignError):
+        await c.async_read_reply("da-acme")  # no reply at all
