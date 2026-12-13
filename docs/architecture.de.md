@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.2.0 (Dezember 2026), Frieda 3.0.1.
+[arc42](https://arc42.org). Stand: Drop It 0.2.1 (Dezember 2026), Frieda 3.0.1.
 
 ---
 
@@ -149,7 +149,8 @@ custom_components/friedafetch_dropit/
 ### 6.3 Testmodus aus- und einschalten
 
 Der Testmodus ist die Option `test_mode` (Standard aus). Wird er ausgeschaltet, lädt der Eintrag neu, `async_load`
-sieht `live` und löscht alle Datensätze mit `test=true` samt Versandzähler. Im Echtbetrieb fragt das Panel vor jeder
+sieht `live` und löscht alle Datensätze mit `test=true` samt Versandzähler, dazu die von einer Testrunde
+eingereihten (`queued_test`), damit keine Testrunde echt weiterläuft. Im Echtbetrieb fragt das Panel vor jeder
 Runde mit einem Dialog nach.
 
 ### 6.4 Einzelne Firma anstoßen

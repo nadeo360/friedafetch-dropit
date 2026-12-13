@@ -79,6 +79,24 @@ async def test_live_mode_sends_to_the_broker_and_forgets_tests(hass: HomeAssista
     assert not mail.sent[0]["subject"].startswith("[TEST")
 
 
+async def test_a_test_round_still_queued_never_goes_out_for_real(hass: HomeAssistant, catalog: Catalog) -> None:
+    """A round started in test mode, then test mode switched off: the waiting companies must not get real letters."""
+    c = make(hass, catalog)
+    assert c.start_round(NOON) == 3
+    assert await c.async_tick(NOON)  # one test letter went out, two still wait
+    await c.async_flush()
+    mail = FakeMail()
+    live = make(hass, catalog, mail, live=True)
+    await live.async_load()
+    assert live.queue() == []
+    assert await send_all(live, NOON) == [] and mail.sent == []
+    live.start_round(NOON)  # a round started in live mode stays after a restart
+    await live.async_flush()
+    again = make(hass, catalog, FakeMail(), live=True)
+    await again.async_load()
+    assert len(again.queue()) == 3
+
+
 async def test_daily_limit_and_send_hours(hass: HomeAssistant, catalog: Catalog) -> None:
     mail = FakeMail()
     c = make(hass, catalog, mail, daily_limit=2)

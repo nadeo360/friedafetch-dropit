@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.2.0 (December 2026), Frieda 3.0.1.
+[arc42](https://arc42.org) template. Status: Drop It 0.2.1 (December 2026), Frieda 3.0.1.
 
 ---
 
@@ -149,7 +149,8 @@ The user sets `action` when the company needs something from them. `failed` also
 ### 6.3 Switching test mode off and on
 
 Test mode is the option `test_mode` (off by default). When it is switched off, the entry reloads, `async_load` sees
-`live` and deletes every record with `test=true` together with the send counter. In live mode the panel asks with a
+`live` and deletes every record with `test=true` together with the send counter, and the ones a test round queued
+(`queued_test`), so no test round carries on for real. In live mode the panel asks with a
 dialog before every round.
 
 ### 6.4 Pushing a single company

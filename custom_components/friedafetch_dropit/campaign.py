@@ -201,8 +201,14 @@ class Campaign:
             self._forget_tests()
 
     def _forget_tests(self) -> None:
-        """Records of test letters never reached a broker: in live mode they start again from the beginning."""
-        tests = [k for k, r in self.records.items() if r.get("test") and r.get("status") != ST_EXCLUDED]
+        """Records of test letters never reached a broker: in live mode they start again from the beginning. So do the
+        companies a test round queued: the user started that round to try it out, not to write to them for real."""
+        tests = [
+            k
+            for k, r in self.records.items()
+            if (r.get("test") or (r.get("queued_test") and r.get("status") == ST_QUEUED))
+            and r.get("status") != ST_EXCLUDED
+        ]
         for key in tests:
             del self.records[key]
         if tests:
@@ -343,6 +349,7 @@ class Campaign:
                 record["status"] = ST_QUEUED
                 record["queued_at"] = _iso(now)
                 record["seq"] = queued  # the order of the scope within one round (Europe first)
+                record["queued_test"] = not self.live  # a test round: never goes out for real later
                 self._history(record, "queued", now)
                 queued += 1
             else:
@@ -626,6 +633,7 @@ class Campaign:
             record["status"] = ST_QUEUED
             record["queued_at"] = _iso(now)
             record["priority"] = True  # the user asked for this one: it goes before the round
+            record["queued_test"] = not self.live
             record["attempts"] = 0
             record.pop("error", None)
             self._history(record, "queued", now)

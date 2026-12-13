@@ -23,7 +23,8 @@ Drop It writes formal letters in the user's name to several hundred companies. T
   With Frieda's read-only mode on, it sends nothing.
 - **Nothing on its own.** Setting up sends nothing. Letters go out only after the user starts a round in the panel
   (confirmed in a dialog naming the daily limit) or pushes a single company. An optional test mode sends every letter
-  to the user's own address instead; switching it off forgets all test records.
+  to the user's own address instead; switching it off forgets all test records, including companies a test round
+  still had queued, so a test run never carries on for real.
 - **Fixed recipients.** Letters go only to the contact address of a company in the catalogue: the shipped one
   (`data/brokers.json`, built by `scripts/build_catalog.py` from open sources, reviewed as a diff in the repository) or
   an update the user applied in the panel after seeing every changed address.
@@ -102,7 +103,8 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
   Schreibschutz an, sendet es nichts.
 - **Nichts von allein.** Die Einrichtung verschickt nichts. Briefe gehen erst hinaus, wenn du im Panel eine Runde
   startest (bestätigt in einem Dialog mit dem Tageslimit) oder eine einzelne Firma anstößt. Ein optionaler Testmodus
-  schickt stattdessen jeden Brief an deine eigene Adresse; beim Ausschalten werden alle Testläufe vergessen.
+  schickt stattdessen jeden Brief an deine eigene Adresse; beim Ausschalten werden alle Testläufe vergessen, auch
+  Firmen, die eine Testrunde noch in der Warteschlange hatte – ein Testlauf geht nie echt weiter.
 - **Feste Empfänger.** Briefe gehen nur an die Kontaktadresse einer Firma aus der Liste: der mitgelieferten
   (`data/brokers.json`, erzeugt von `scripts/build_catalog.py` aus offenen Quellen, im Repository als Diff prüfbar)
   oder einer Aktualisierung, die der Nutzer im Panel übernommen hat, nachdem er jede geänderte Adresse sehen konnte. Nie wird eine Adresse aus einer eingehenden Mail, einer Antwort oder einer Webseite übernommen.

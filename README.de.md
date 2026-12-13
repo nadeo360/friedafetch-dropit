@@ -99,8 +99,9 @@ eine Firma nach, entscheidest du im Einzelfall.
 
 **Testmodus (optional).** Schaltest du ihn in den Optionen ein, geht jeder Brief an die Adresse des Frieda-Kontos,
 mit dem Hinweis `[TEST → empfaenger@firma]` im Betreff – gut, um Briefe und Vorlagen erst an dir selbst zu prüfen.
-Schaltest du ihn wieder aus, vergisst Drop It alle Testläufe, damit nichts als gesendet gilt, was nie eine Firma
-erreicht hat. Ohne Testmodus fragt das Panel vor jeder Runde noch einmal nach, ob echte Briefe hinausgehen sollen.
+Schaltest du ihn wieder aus, vergisst Drop It alle Testläufe – auch die Firmen, die eine Testrunde noch in der
+Warteschlange hatte –, damit nichts als gesendet gilt, was nie eine Firma erreicht hat, und kein Testlauf echt
+weitergeht. Ohne Testmodus fragt das Panel vor jeder Runde noch einmal nach, ob echte Briefe hinausgehen sollen.
 
 ## Panel
 
