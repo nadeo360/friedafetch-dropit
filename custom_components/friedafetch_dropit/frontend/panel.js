@@ -109,14 +109,6 @@ const STYLE = `
   .hist { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
   .hist li { display: flex; gap: 10px; padding: 2px 0; }
   .hist .when { color: var(--secondary-text-color); min-width: 92px; }
-  .tasks { list-style: none; padding: 0; margin: 0; }
-  .tasks li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--divider-color); }
-  .tasks li:first-child { border-top: none; }
-  .tasks li > .st { flex: none; width: 130px; padding-top: 2px; }
-  .tasks .tmain { flex: 1; min-width: 0; }
-  @media (max-width: 600px) { .tasks li { flex-direction: column; gap: 4px; } .tasks li > .st { width: auto; } }
-  .tasks .tmain strong { font-weight: 500; }
-  .tasks .tmain p { margin: 2px 0 0; font-size: 13px; color: var(--secondary-text-color); }
   .upcoming { list-style: none; padding: 0; margin: 0; font-size: 14px; }
   .upcoming li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--divider-color); }
   .upcoming li:first-child { border-top: none; }
@@ -382,20 +374,7 @@ class DropItPanel extends HTMLElement {
       `<button class="seg ${f.seg === k ? "on" : ""}" data-action="seg" data-v="${k}" aria-pressed="${f.seg === k}">${ico(icon)}${esc(label)}<span class="n">${segCount(k)}</span></button>`;
     const opt = (v, l) => `<option value="${v}" ${f.region === v ? "selected" : ""}>${esc(l)}</option>`;
     const visible = rows.filter((r) => SEGMENTS[f.seg](r) && (!f.region || r.region === f.region));
-    const body = visible
-      .map((r) => {
-        const hay = `${r.name} ${r.email} ${r.web}`.toLowerCase();
-        const nomatch = q && !hay.includes(q) ? ' data-nomatch="1"' : "";
-        const open = this._s.open === r.id;
-        const cats = r.categories.map((c) => t[`cat_${c}`] || c).join(" · ");
-        return `<tr data-search=""${nomatch} class="${open ? "open" : ""} ${["failed", "overdue"].includes(r.status) ? "row-err" : TODO.includes(r.status) ? "row-warn" : ""}">
-            <td class="c-name"><button class="rname" data-action="open" data-id="${esc(r.id)}" aria-expanded="${open}">${ico("chevron-right")}<span class="nm"><strong>${esc(r.name)}</strong><small>${esc(r.email || r.webform || "")}${cats ? ` · ${esc(cats)}` : ""}</small></span></button></td>
-            <td class="c-region dim">${esc(t[`region_${r.region}`] || r.region)}</td>
-            <td class="c-status">${this._status(r)}</td>
-            <td class="c-date dim num">${esc(this._date(r))}</td>
-          </tr>${open ? `<tr class="detail"><td colspan="4">${this._detail(r)}</td></tr>` : ""}`;
-      })
-      .join("");
+    const body = visible.map((r) => this._tableRow(r, q && !`${r.name} ${r.email} ${r.web}`.toLowerCase().includes(q))).join("");
     const shown = visible.filter((r) => !q || `${r.name} ${r.email} ${r.web}`.toLowerCase().includes(q)).length;
     return `<section class="widget w-full"><div class="card">
       <div class="chead"><h2>${esc(t.tabBrokers)}</h2><span class="muted">${esc(fmt(t.countOf, fmtNum(shown), fmtNum(rows.length)))}</span></div>
@@ -406,6 +385,19 @@ class DropItPanel extends HTMLElement {
       </div>
       ${shown ? `<div class="scroll"><table class="dtable stack" data-table="brokers"><thead><tr><th>${esc(t.colName)}</th><th class="c-region">${esc(t.colRegion)}</th><th>${esc(t.colStatus)}</th><th class="num">${esc(t.colDate)}</th></tr></thead><tbody>${body}</tbody></table></div>${W.pagerSlot("brokers")}` : `<p class="muted">${esc(t.noMatch)}</p>`}
     </div></section>`;
+  }
+
+  // one company in the tables of Firmen and Aufgaben: name, second column, status, date; click opens the details
+  _tableRow(r, nomatch = false, second = null) {
+    const t = this.t;
+    const open = this._s.open === r.id;
+    const cats = r.categories.map((c) => t[`cat_${c}`] || c).join(" · ");
+    return `<tr data-search=""${nomatch ? ' data-nomatch="1"' : ""} class="${open ? "open" : ""} ${["failed", "overdue"].includes(r.status) ? "row-err" : TODO.includes(r.status) ? "row-warn" : ""}">
+            <td class="c-name"><button class="rname" data-action="open" data-id="${esc(r.id)}" aria-expanded="${open}">${ico("chevron-right")}<span class="nm"><strong>${esc(r.name)}</strong><small>${esc(r.email || r.webform || "")}${cats ? ` · ${esc(cats)}` : ""}</small></span></button></td>
+            <td class="c-region dim">${second === null ? esc(t[`region_${r.region}`] || r.region) : esc(second)}</td>
+            <td class="c-status">${this._status(r)}</td>
+            <td class="c-date dim num">${esc(this._date(r))}</td>
+          </tr>${open ? `<tr class="detail"><td colspan="4">${this._detail(r)}</td></tr>` : ""}`;
   }
 
   _detail(r) {
@@ -479,13 +471,11 @@ class DropItPanel extends HTMLElement {
     const t = this.t;
     const rows = (this._s.data.rows || []).filter((r) => TODO.includes(r.status));
     if (!rows.length) return `<section class="widget w-full"><div class="card"><div class="chead"><h2>${esc(t.tabTasks)}</h2></div><p class="muted">${esc(t.tasksEmpty)}</p></div></section>`;
-    const items = rows
-      .map(
-        (r) => `<li>${this._status(r)}<div class="tmain"><strong>${esc(r.name)}</strong><p>${esc(t[`task_${r.status}`] || "")}</p>
-          ${r.reply ? `<p>${esc(r.reply.from)} · ${esc(r.reply.subject || "")}</p>` : ""}${this._actions(r)}</div></li>`
-      )
-      .join("");
-    return `<section class="widget w-full"><div class="card"><div class="chead"><h2>${esc(t.tabTasks)}</h2><span class="muted">${rows.length}</span></div><ul class="tasks">${items}</ul></div></section>`;
+    const body = rows.map((r) => this._tableRow(r, false, t[`task_${r.status}`] || "")).join("");
+    return `<section class="widget w-full"><div class="card">
+      <div class="chead"><h2>${esc(t.tabTasks)}</h2><span class="muted">${fmtNum(rows.length)}</span></div>
+      <div class="scroll"><table class="dtable stack tasktable" data-table="tasks"><thead><tr><th>${esc(t.colName)}</th><th class="c-region">${esc(t.colTask)}</th><th>${esc(t.colStatus)}</th><th class="num">${esc(t.colDate)}</th></tr></thead><tbody>${body}</tbody></table></div>${W.pagerSlot("tasks")}
+    </div></section>`;
   }
 
   // ---------------------------------------------------------------- settings: letter templates
@@ -794,6 +784,7 @@ class DropItPanel extends HTMLElement {
       this._render();
     });
     if (tab === "brokers") W.applyPaging(root, this._layout, "brokers", this._pages, t, 25);
+    if (tab === "tasks") W.applyPaging(root, this._layout, "tasks", this._pages, t, 25);
   }
 
   _account(id) {

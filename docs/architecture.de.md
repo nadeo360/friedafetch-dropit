@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.2.5 (Dezember 2026), Frieda 3.0.1.
+[arc42](https://arc42.org). Stand: Drop It 0.2.6 (Dezember 2026), Frieda 3.0.1.
 
 ---
 
