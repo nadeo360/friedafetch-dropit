@@ -100,6 +100,7 @@ const STYLE = `
   .tpl button.chip.ph code { font-size: 12px; color: var(--primary-color); }
   .tpl button.chip.ph span { color: var(--secondary-text-color); }
   .acts details.menu .menu-list { left: 0; right: auto; }
+  details.menu .menu-list.up { top: auto; bottom: calc(100% + 4px); }
   .hist { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
   .hist li { display: flex; gap: 10px; padding: 2px 0; }
   .hist .when { color: var(--secondary-text-color); min-width: 92px; }
@@ -130,6 +131,21 @@ class DropItPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    // a menu in the last rows of a table would open below the table's scroll box and be cut off: open it upwards
+    this.shadowRoot.addEventListener(
+      "toggle",
+      (ev) => {
+        const d = ev.target;
+        const list = d instanceof HTMLDetailsElement && d.open ? d.querySelector(".menu-list") : null;
+        if (!list) return;
+        list.classList.remove("up");
+        const clip = d.closest(".scroll")?.getBoundingClientRect();
+        const bottom = Math.min(clip ? clip.bottom : Infinity, window.innerHeight);
+        const r = list.getBoundingClientRect();
+        if (r.bottom > bottom && d.getBoundingClientRect().top - r.height - 8 > (clip ? clip.top : 0)) list.classList.add("up");
+      },
+      true,
+    );
     this._s = { loaded: false, data: null, error: null, busy: false, open: null, letter: null, confirm: null };
     this._f = { q: "", seg: "all", region: "" };
     this._pages = {};
@@ -391,7 +407,7 @@ class DropItPanel extends HTMLElement {
     const t = this.t;
     const fact = (k, v) => (v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : "");
     const reply = r.reply
-      ? `${esc(r.reply.from)} · ${esc(fmtDateTime(r.reply.date))}<br>${esc(r.reply.subject || "–")}${r.reply.suspicious ? `<br><span class="st t-err">${ico("shield-alert-outline")}${esc(t.suspicious)}</span>` : ""}`
+      ? `${esc(r.reply.from)} · ${esc(fmtDateTime(r.reply.date))}${r.reply.mailbox && r.reply.mailbox !== "INBOX" ? ` · ${esc(fmt(t.inFolder, r.reply.mailbox))}` : ""}<br>${esc(r.reply.subject || "–")}${r.reply.suspicious ? `<br><span class="st t-err">${ico("shield-alert-outline")}${esc(t.suspicious)}</span>` : ""}`
       : "";
     const facts = `<dl class="facts">
         ${fact(t.fRequest, esc(r.kind === "access" ? t.kindAccess : t.kindErasure))}

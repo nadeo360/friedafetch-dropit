@@ -158,6 +158,36 @@ async def test_replies_by_reference_and_by_domain(hass: HomeAssistant, catalog: 
     assert {r["id"] for r in c.todo_rows()} == {"da-acme", "da-adtech", "da-formonly"}
 
 
+async def test_replies_and_bounces_in_the_spam_folder_count(hass: HomeAssistant, catalog: Catalog) -> None:
+    """Providers often file the answers of ticket systems as spam: Drop It looks there, too."""
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    mail.reply(
+        1, "privacy@zendesk.example", f"[Support Request received] [{c.records['da-acme']['ref']}]", mailbox="Junk"
+    )
+    mail.reply(2, "postmaster@x.example", "Delivery failure", mailbox="Junk")
+    mail.bodies[2] = f"Subject: Erasure request [{c.records['ca-1']['ref']}] 550 unknown user"
+    assert await c.async_scan(NOON + timedelta(days=1)) == 2
+    assert c.status("da-acme") == "answered" and c.records["da-acme"]["reply"]["mailbox"] == "Junk"
+    assert c.status("ca-1") == "failed"
+
+
+async def test_without_a_spam_folder_the_inbox_alone(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+
+    async def broken(special: str) -> str | None:
+        raise RuntimeError("LIST failed")
+
+    mail.async_special_mailbox = broken  # type: ignore[method-assign]
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    mail.reply(1, "privacy@adtech.example", "Re: your request")
+    assert await c.async_scan(NOON + timedelta(days=1)) == 1
+
+
 async def test_bounce_marks_failed(hass: HomeAssistant, catalog: Catalog) -> None:
     mail = FakeMail()
     c = make(hass, catalog, mail)

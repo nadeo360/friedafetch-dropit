@@ -109,16 +109,21 @@ class FakeMail:
         return {"message_id": f"<{len(self.sent)}@x>"}
 
     async def async_search(self, mailbox: str = "INBOX", **_: Any) -> list[dict[str, Any]]:
-        return list(self.inbox)
+        return [m for m in self.inbox if m.get("mailbox", "INBOX") == mailbox]
+
+    async def async_special_mailbox(self, special: str) -> str | None:
+        return "Junk" if special == "junk" else None
 
     async def async_get_message(self, mailbox: str, uid: int, **_: Any) -> dict[str, Any]:
         return {"body": self.bodies.get(uid, "")}
 
-    def reply(self, uid: int, sender: str, subject: str, date: str = "2027-01-10T10:00:00+01:00") -> None:
+    def reply(
+        self, uid: int, sender: str, subject: str, date: str = "2027-01-10T10:00:00+01:00", mailbox: str = "INBOX"
+    ) -> None:
         self.inbox.append(
             {
                 "uid": uid,
-                "mailbox": "INBOX",
+                "mailbox": mailbox,
                 "subject": subject,
                 "from": [{"name": "", "email": sender}],
                 "date": date,

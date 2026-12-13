@@ -531,7 +531,16 @@ class Campaign:
         if (last := _parse(self.last_scan)) and last - timedelta(days=2) > since:
             since = last - timedelta(days=2)
         async with self._lock:
-            summaries = await self.mail.async_search("INBOX", since=since, limit=SCAN_LIMIT)
+            summaries: list[dict[str, Any]] = []
+            for mailbox in await self._scan_mailboxes():
+                try:
+                    found = await self.mail.async_search(mailbox, since=since, limit=SCAN_LIMIT)
+                except Exception as err:  # noqa: BLE001 - the spam folder must never stop the inbox scan
+                    if mailbox == "INBOX":
+                        raise
+                    _LOGGER.debug("Could not search %s: %s", mailbox, err)
+                    continue
+                summaries += [{**s, "mailbox": s.get("mailbox") or mailbox} for s in found]
             by_ref: dict[str, str] = {str(r["ref"]): k for k, r in waiting.items() if r.get("ref")}
             by_domain: dict[str, str] = {}
             for key in waiting:
@@ -577,6 +586,21 @@ class Campaign:
             self.last_scan = _iso(now)
             self._save()
             return changed
+
+    async def _scan_mailboxes(self) -> list[str]:
+        """The inbox and the spam folder: providers often file the companies' answers (ticket systems, notices in
+        English) as spam, and many bounces land there too."""
+        boxes = ["INBOX"]
+        special = getattr(self.mail, "async_special_mailbox", None)
+        if callable(special):
+            try:
+                junk = await special("junk")
+            except Exception as err:  # noqa: BLE001 - without a folder list, the inbox alone
+                _LOGGER.debug("Could not find the spam folder: %s", err)
+                junk = None
+            if junk and junk not in boxes:
+                boxes.append(junk)
+        return boxes
 
     async def _bounce(self, summary: dict[str, Any], by_ref: dict[str, str], now: datetime) -> int:
         try:

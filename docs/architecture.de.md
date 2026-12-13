@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.2.1 (Dezember 2026), Frieda 3.0.1.
+[arc42](https://arc42.org). Stand: Drop It 0.2.2 (Dezember 2026), Frieda 3.0.1.
 
 ---
 
@@ -139,7 +139,7 @@ custom_components/friedafetch_dropit/
 
 ### 6.2 Antworten und Rückläufer
 
-1. Alle 30 Minuten (und 2 Minuten nach dem Start) sucht `async_scan` im Posteingang seit dem ältesten offenen
+1. Alle 30 Minuten (und 2 Minuten nach dem Start) sucht `async_scan` im Posteingang und im Spam-Ordner (`async_special_mailbox("junk")`) seit dem ältesten offenen
    Antrag (höchstens 100 Treffer).
 2. Eigene Adressen werden übersprungen (Testbriefe). Ein Zeichen im Betreff oder die Domain der Firma (auch
    Subdomain) ordnet die Mail zu → `answered`, Ereignis `reply`.
