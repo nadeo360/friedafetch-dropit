@@ -14,7 +14,7 @@ from custom_components.friedafetch.schema import vol
 
 from . import catalog_update
 from .campaign import CampaignError
-from .const import CONF_ACCOUNT, DOMAIN, OUTCOMES
+from .const import CONF_ACCOUNT, CONF_DAILY_LIMIT, CONF_TEST_MODE, DOMAIN, MAX_DAILY_LIMIT, OUTCOMES
 from .letters import MAX_BODY, TEMPLATE_KEYS, TemplateError
 
 PANEL_URL_PATH = "frieda-drop-it"
@@ -49,6 +49,7 @@ async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
         ws_catalog_check,
         ws_catalog_apply,
         ws_catalog_discard,
+        ws_sending,
     ):
         websocket_api.async_register_command(hass, command)
     await panel_custom.async_register_panel(
@@ -345,3 +346,23 @@ async def ws_catalog_discard(
 ) -> None:
     """Forget the checked list; the current one stays."""
     connection.send_result(msg["id"], catalog_update.discard(hass))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/sending",
+        vol.Required("entry_id"): str,
+        vol.Required("daily_limit"): vol.All(int, vol.Range(min=1, max=MAX_DAILY_LIMIT)),
+        vol.Required("test_mode"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_sending(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Letters per day and test mode, as in the options (the entry reloads with them)."""
+    entry = _entry(hass, msg["entry_id"])
+    options = {**entry.options, CONF_DAILY_LIMIT: msg["daily_limit"], CONF_TEST_MODE: msg["test_mode"]}
+    options.pop("live", None)  # the switch of 0.2.0 and before
+    hass.config_entries.async_update_entry(entry, options=options)
+    connection.send_result(msg["id"], {"daily_limit": msg["daily_limit"], "test_mode": msg["test_mode"]})

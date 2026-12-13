@@ -94,12 +94,15 @@ und meldet per Reparatur, wenn etwas fehlt oder nicht passt.
 |---|---|---|
 | Persönliche Angaben | Name, Anschrift, frühere Anschriften, weitere E-Mail-Adressen, Land | – |
 | Welche Firmen | Europa, USA, Auskunfteien, Wiederholen nach … Monaten | an, an, aus, 6 |
-| Versand und Testmodus | Testmodus (Briefe nur an mich), Briefe pro Tag | aus, 20 |
+| Versand und Testmodus | Testmodus (Briefe nur an mich), Briefe pro Tag (1–50) | aus, 20 |
+
+Briefe pro Tag und Testmodus stellst du auch direkt im Panel unter **Einstellungen → Versand** ein, für jedes Konto
+einzeln. Weniger Briefe am Tag wirken unauffälliger, die Runde dauert dafür länger.
 
 Gib nur an, was die Firmen zum Finden deiner Daten brauchen. Ein Geburtsdatum fragt Drop It bewusst nicht ab: Fragt
 eine Firma nach, entscheidest du im Einzelfall.
 
-**Testmodus (optional).** Schaltest du ihn in den Optionen ein, geht jeder Brief an die Adresse des Frieda-Kontos,
+**Testmodus (optional).** Schaltest du ihn ein (Panel oder Optionen), geht jeder Brief an die Adresse des Frieda-Kontos,
 mit dem Hinweis `[TEST → empfaenger@firma]` im Betreff – gut, um Briefe und Vorlagen erst an dir selbst zu prüfen.
 Schaltest du ihn wieder aus, vergisst Drop It alle Testläufe – auch die Firmen, die eine Testrunde noch in der
 Warteschlange hatte –, damit nichts als gesendet gilt, was nie eine Firma erreicht hat, und kein Testlauf echt

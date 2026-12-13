@@ -92,12 +92,15 @@ repair when something is missing or does not match.
 |---|---|---|
 | Personal details | Name, address, former addresses, further e-mail addresses, country | – |
 | Which companies | Europe, USA, credit agencies, repeat after … months | on, on, off, 6 |
-| Sending and test mode | Test mode (letters to me only), letters per day | off, 20 |
+| Sending and test mode | Test mode (letters to me only), letters per day (1–50) | off, 20 |
+
+You can also set letters per day and test mode right in the panel under **Settings → Sending**, for each account on
+its own. Fewer letters a day look less conspicuous; the round takes longer.
 
 Give only what the companies need to find your data. Drop It deliberately does not ask for a date of birth: if a
 company asks for it, you decide case by case.
 
-**Test mode (optional).** Switched on in the options, every letter goes to the address of the Frieda account, marked
+**Test mode (optional).** Switched on (panel or options), every letter goes to the address of the Frieda account, marked
 `[TEST → recipient@company]` in the subject – a good way to check letters and templates on yourself first. When you
 switch it off again, Drop It forgets all test runs – including the companies a test round still had in the queue –,
 so nothing counts as sent that never reached a company and no test run carries on for real. Without

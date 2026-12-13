@@ -90,6 +90,11 @@ const STYLE = `
   .catalog details.cl li { padding: 2px 0; overflow-wrap: anywhere; }
   .catalog a { color: var(--primary-color); }
   .tpl .tplsel { display: flex; flex-wrap: wrap; gap: 10px; }
+  .send .row { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: end; margin-top: 4px; }
+  .send .fld { display: grid; gap: 6px; font-size: 13px; color: var(--secondary-text-color); }
+  .send input[type=number] { font: inherit; font-size: 15px; color: var(--primary-text-color); background: var(--secondary-background-color, #f0f0f0); border: 1px solid transparent; border-radius: 10px; padding: 9px 12px; width: 110px; box-sizing: border-box; }
+  .send input[type=number]:focus { outline: none; border-color: var(--primary-color); }
+  .send .opt { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--primary-text-color); min-height: 40px; cursor: pointer; }
   .tpl .fld { display: grid; gap: 6px; margin-top: 14px; font-size: 13px; color: var(--secondary-text-color); }
   .tpl input[data-tpl], .tpl textarea[data-tpl] { font: inherit; font-size: 14px; color: var(--primary-text-color); background: var(--secondary-background-color, #f0f0f0); border: 1px solid transparent; border-radius: 10px; padding: 10px 12px; box-sizing: border-box; width: 100%; }
   .tpl textarea[data-tpl] { resize: vertical; min-height: 320px; line-height: 1.55; }
@@ -543,7 +548,7 @@ class DropItPanel extends HTMLElement {
     const chips = item.placeholders
       .map((p) => `<button class="chip ph" data-action="tpl-insert" data-v="${esc(p)}"><code>{${esc(p)}}</code><span>${esc(t[`ph_${p}`] || "")}</span></button>`)
       .join("");
-    return `
+    return `${this._sendingCard()}
       <section class="widget w-full"><div class="card tpl">
         <div class="chead"><h2>${esc(t.tplTitle)}</h2>${state}</div>
         <p class="muted" style="margin:0 0 12px">${esc(t.tplIntro)}</p>
@@ -570,6 +575,31 @@ class DropItPanel extends HTMLElement {
   }
 
   // ---------------------------------------------------------------- settings: the broker list
+  // letters per day and test mode of the chosen account (the same as in the integration's options)
+  _sendingCard() {
+    const t = this.t;
+    const s = this._s.data?.summary;
+    if (!s) return "";
+    const d = this._t.send && this._t.send.entry === this._s.data.entry_id ? this._t.send : null;
+    const limit = d ? d.limit : s.daily_limit;
+    const test = d ? d.test : !s.live;
+    const dirty = !!d && (Number(d.limit) !== s.daily_limit || d.test !== !s.live);
+    return `
+      <section class="widget w-full"><div class="card send">
+        <div class="chead"><h2>${esc(t.sendTitle)}</h2>${test ? `<span class="badge">${esc(t.testMode)}</span>` : `<span class="muted">${esc(t.liveMode)}</span>`}</div>
+        <div class="row">
+          <label class="fld"><span>${esc(fmt(t.sendLimit, s.max_daily_limit || 50))}</span><input type="number" data-send="limit" min="1" max="${s.max_daily_limit || 50}" step="1" value="${esc(limit)}"></label>
+          <label class="opt"><input type="checkbox" class="switch" data-send="test" ${test ? "checked" : ""}><span>${esc(t.sendTest)}</span></label>
+        </div>
+        <p class="muted" style="margin:10px 0 0;font-size:13px">${esc(t.sendNote)}</p>
+        ${this._t.sendError ? `<div class="error" data-announce style="margin-top:12px">${esc(this._t.sendError)}</div>` : ""}
+        <div class="acts" style="margin-top:14px">
+          <button class="ib" data-action="send-save" ${!dirty || this._s.busy ? "disabled" : ""}>${ico("content-save-outline")}${esc(t.tplSave)}</button>
+          ${dirty ? `<button class="secondary ib" data-action="send-discard">${ico("undo")}${esc(t.tplDiscard)}</button>` : ""}
+        </div>
+      </div></section>`;
+  }
+
   _catalogCard() {
     const t = this.t;
     const c = this._t.catalog;
@@ -723,6 +753,21 @@ class DropItPanel extends HTMLElement {
       this._render();
     });
     root.querySelectorAll("[data-tpl]").forEach((el) => el.addEventListener("input", () => this._tplInput(el)));
+    root.querySelectorAll("[data-send]").forEach((el) =>
+      el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
+        const s = this._s.data.summary;
+        const d = this._t.send && this._t.send.entry === this._s.data.entry_id ? this._t.send : { entry: this._s.data.entry_id, limit: s.daily_limit, test: !s.live };
+        if (el.dataset.send === "limit") d.limit = el.value;
+        else d.test = el.checked;
+        this._t.send = d;
+        this._t.sendError = null;
+        if (el.type === "checkbox") this._render(); // the buttons follow; typing in the number field keeps its focus
+        else {
+          const save = this.shadowRoot.querySelector("[data-action='send-save']");
+          if (save) save.disabled = Number(d.limit) === s.daily_limit && d.test === !s.live;
+        }
+      })
+    );
     root.querySelectorAll("[data-tpl]").forEach((el) => el.addEventListener("focus", () => (this._t.field = el.dataset.tpl)));
     root.querySelector('select[data-filter="region"]')?.addEventListener("change", (ev) => {
       this._f.region = ev.target.value;
@@ -786,6 +831,33 @@ class DropItPanel extends HTMLElement {
     if (a === "tpl-discard") {
       delete this._t.drafts[this._tplKey()];
       this._t.error = null;
+      return this._render();
+    }
+    if (a === "send-discard") {
+      this._t.send = null;
+      this._t.sendError = null;
+      return this._render();
+    }
+    if (a === "send-save") {
+      const d = this._t.send;
+      const max = this._s.data.summary.max_daily_limit || 50;
+      const limit = Number(d?.limit);
+      if (!d || !Number.isInteger(limit) || limit < 1 || limit > max) {
+        this._t.sendError = fmt(t.sendLimitBad, max);
+        return this._render();
+      }
+      this._s.busy = true;
+      this._render();
+      try {
+        await this._ws({ type: "friedafetch_dropit/sending", daily_limit: limit, test_mode: !!d.test });
+        this._t.send = null;
+        W.toast(this, t.sendSaved);
+        await new Promise((ok) => setTimeout(ok, 1500)); // the entry reloads with the new options
+        await this._load();
+      } catch (err) {
+        this._t.sendError = err?.message || String(err);
+      }
+      this._s.busy = false;
       return this._render();
     }
     if (a === "tpl-save" || a === "tpl-preview") {

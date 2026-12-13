@@ -232,3 +232,23 @@ async def test_template_commands(
     reset = (await call(type=f"{DOMAIN}/template_reset", key="erasure.de"))["result"]
     assert all(t["custom"] is None for t in reset["templates"])
     assert not (await call(type=f"{DOMAIN}/template_reset", key="nope"))["success"]
+
+
+async def test_sending_settings_from_the_panel(
+    hass: HomeAssistant, hass_ws_client: WebSocketGenerator, sent: AsyncMock, inbox: AsyncMock
+) -> None:
+    core = await setup_core(hass)
+    entry = await setup_dropit(hass, core, live=False)
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id(
+        {"type": f"{DOMAIN}/sending", "entry_id": entry.entry_id, "daily_limit": 35, "test_mode": False}
+    )
+    result = await ws.receive_json()
+    assert result["success"] and result["result"] == {"daily_limit": 35, "test_mode": False}
+    await hass.async_block_till_done()
+    assert entry.options["daily_limit"] == 35 and entry.options["test_mode"] is False and "live" not in entry.options
+    assert entry.runtime_data.campaign.daily_limit == 35 and entry.runtime_data.campaign.live
+    await ws.send_json_auto_id(
+        {"type": f"{DOMAIN}/sending", "entry_id": entry.entry_id, "daily_limit": 51, "test_mode": True}
+    )
+    assert not (await ws.receive_json())["success"]  # above the hard maximum

@@ -280,6 +280,7 @@ class Campaign:
             "queued": counts[ST_QUEUED] + counts[ST_REMIND],
             "sent_today": self.sent_last_day(now),
             "daily_limit": self.daily_limit,
+            "max_daily_limit": MAX_DAILY_LIMIT,
             "live": self.live,
             "blocked": self.blocked(now),
             "last_error": self.last_error,

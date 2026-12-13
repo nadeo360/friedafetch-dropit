@@ -26,12 +26,13 @@ customElements.define("ha-icon", class extends HTMLElement {
 customElements.define("ha-menu-button", class extends HTMLElement {});
 let rows = await (await fetch("rows.json")).json();
 if (q.get("empty")) rows = rows.map((r) => ({ ...r, status: r.email ? "new" : "new", history: [], ref: null, reply: null, sent_at: null }));
-const live = !!q.get("live");
+let live = !!q.get("live");
+let dailyLimit = 20;
 const summary = () => {
   const counts = {};
   for (const s of ["new","queued","sent","remind","reminded","overdue","answered","action","form","failed","done","excluded"]) counts[s] = rows.filter((r) => r.status === s).length;
   return { counts, in_scope: rows.length, open: counts.sent + counts.remind + counts.reminded, todo: counts.answered + counts.overdue + counts.action + counts.form + counts.failed,
-    done: counts.done, queued: counts.queued + counts.remind, sent_today: q.get("empty") ? 0 : 14, daily_limit: 20, live, blocked: null, last_error: null, paused_until: null,
+    done: counts.done, queued: counts.queued + counts.remind, sent_today: q.get("empty") ? 0 : 14, daily_limit: dailyLimit, max_daily_limit: 50, live, blocked: null, last_error: null, paused_until: null,
     queue_next: rows.filter((r) => r.status === "queued").sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0)).slice(0, 5).map((r) => r.id), waiting: null, last_scan: new Date(Date.now() - 600000).toISOString(), repeat_months: 6, catalog: "2026.12.13", send_hours: [7, 21] };
 };
 const letter = (id, kind) => {
@@ -53,6 +54,7 @@ el.hass = { language: "de", locale: { language: q.get("lang") || "de" }, states:
   if (m.type === "friedafetch_dropit/letter") return letter(m.broker, m.kind);
   if (m.type === "friedafetch_dropit/round") { let n = 0; rows.forEach((r) => { if (r.status === "new" && r.email) { r.status = "queued"; n++; } }); return { queued: n }; }
   if (m.type === "friedafetch_dropit/push") { await new Promise((ok) => setTimeout(ok, 2500)); const r = rows.find((x) => x.id === m.broker); r.status = "queued"; r.priority = true; return { sent: false, status: "queued", waiting: "gap" }; }
+  if (m.type === "friedafetch_dropit/sending") { await new Promise((ok) => setTimeout(ok, 600)); dailyLimit = m.daily_limit; live = !m.test_mode; return { daily_limit: m.daily_limit, test_mode: m.test_mode }; }
   if (m.type === "friedafetch_dropit/catalog") return structuredClone(CATALOG);
   if (m.type === "friedafetch_dropit/catalog_check") {
     await new Promise((ok) => setTimeout(ok, 1500));
