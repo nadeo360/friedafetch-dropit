@@ -53,3 +53,27 @@ def test_ticket_numbers_but_never_our_reference() -> None:
     assert tickets("Your case number: CS-20391 has been created") == ["CS-20391"]
     assert tickets("Anfrage Nr. 2024-118 eingegangen") == ["2024-118"]
     assert tickets("Re: Antrag auf Löschung") == []
+
+
+def test_real_abis_confirmation_only_in_the_text() -> None:
+    body = (
+        "Sehr geehrte Damen und Herren,\n\nIhre Nachricht ist bei uns eingegangen und wird unter der Ticketnummer "
+        "ABISPRIVACY-516 geführt.\nBitte beziehen Sie sich bei Rückfragen stets auf diese Nummer."
+    )
+    reading = read("(ABISPRIVACY-516) Antrag auf Löschung und Widerspruch nach Art. 17 und 21 DSGVO [DI-V6KHWT]", body)
+    assert reading.auto and reading.suggest is None
+    assert "ABISPRIVACY-516" in reading.tickets
+
+
+def test_real_33across_points_to_its_opt_out_page() -> None:
+    body = (
+        "Thank you for contacting 33Across!\nWe believe consumers should be informed about online advertising "
+        "technologies ... Please visit our opt-out page located at https://www.33across.com/opt-out to set your "
+        "preferences.\nThank you,\n33Across Privacy Officer"
+    )
+    reading = read(
+        "Re: Erasure request and objection under Articles 17 and 21 GDPR [DI-6NMTTT]",
+        body,
+        "Auto-Submitted: auto-replied",
+    )
+    assert reading.suggest == "form" and not reading.auto

@@ -54,11 +54,11 @@ Anbieter, den Frieda anbindet. Ein zweites Passwort ist nicht nötig.
    Nachrichten“, Spam und Papierkorb): Antworten erkennt es am Zeichen im Betreff oder
    an der Domain der Firma, an der Ticketnummer der Firma oder, bei Rückläufern, am Zeichen im zurückgekommenen Brief.
    Zugeordnete Mails liest Drop It lokal mit festen Regeln (keine KI, nichts verlässt Home Assistant):
-   - **Eingangsbestätigungen** von Ticketsystemen („Request received“, „Ihre Anfrage ist eingegangen“, automatisch
-     gekennzeichnete Mails) zeigen **Eingang bestätigt**. Der Antrag läuft weiter, Frist und Erinnerung bleiben, die
+   - **Eingangsbestätigungen** von Ticketsystemen („Request received“, „Ihre Nachricht ist bei uns eingegangen und wird
+     unter der Ticketnummer … geführt“, automatisch gekennzeichnete Mails) zeigen **Eingang bestätigt**. Der Antrag läuft weiter, Frist und Erinnerung bleiben, die
      Ticketnummer merkt sich Drop It für spätere Antworten.
    - Bei **echten Antworten** schlägt Drop It ein Ergebnis vor – „gelöscht“, „keine Daten“ oder „abgelehnt“ – das du
-     nach kurzem Lesen mit einem Klick übernimmst. Will die Firma eine Bestätigung (Link, Ausweis) oder ihr Formular,
+     nach kurzem Lesen mit einem Klick übernimmst. Will die Firma eine Bestätigung (Link, Ausweis) oder verweist sie auf ein Formular oder eine Opt-out-Seite,
      landet die Firma bei **Braucht dich**. Drop It klickt nie Links an und schließt nichts von selbst ab.
 
    **Antwort lesen** und **Bestätigung lesen** zeigen dir die Mail als reinen Text – frisch aus dem Postfach geholt,

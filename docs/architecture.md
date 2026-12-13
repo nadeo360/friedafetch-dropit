@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.3.0 (December 2026), Frieda 3.0.1.
+[arc42](https://arc42.org) template. Status: Drop It 0.3.1 (December 2026), Frieda 3.0.1.
 
 ---
 
@@ -148,7 +148,7 @@ The user sets `action` when the company needs something from them. `failed` also
    headers locally with fixed rules: confirmation of receipt (RFC 3834 headers, typical subjects, "automatic" plus "we
    will get back to you") → `ack`, the status stays, event `acknowledged`; otherwise → `answered` with `suggest`
    (deleted, no_data, refused), or `action` for verify/form, event `reply`. A second mail only worded like a
-   confirmation counts as the answer (ticket systems keep the subject). Replies of older versions are read so once.
+   confirmation counts as the answer (ticket systems keep the subject). When the rules change (`classify.RULES`), open replies are read once more.
 3. Sender `mailer-daemon`/`postmaster`: fetch the text, look for the reference → `failed` ("bounced").
 4. Seen Message-IDs are remembered (at most 1000) so nothing counts twice.
 

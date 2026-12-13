@@ -52,11 +52,11 @@ Frieda connects to. No second password is needed.
    mail into; not sent mail, drafts and the outbox (at Gmail, "All Mail", spam and trash are enough): it recognises replies by the reference in the subject or
    by the company's domain, by the company's ticket number or, for bounces, by the reference in the returned letter.
    Drop It reads matched mails locally with fixed rules (no AI, nothing leaves Home Assistant):
-   - **Confirmations of receipt** from ticket systems ("Request received", "Ihre Anfrage ist eingegangen", mails
-     flagged as automatic) show **Receipt confirmed**. The request keeps running, deadline and reminder stay, and Drop
+   - **Confirmations of receipt** from ticket systems ("Request received", "your message has been received and is logged
+     under ticket number …", mails flagged as automatic) show **Receipt confirmed**. The request keeps running, deadline and reminder stay, and Drop
      It remembers the ticket number for later replies.
    - For **real answers** Drop It suggests an outcome – "deleted", "no data" or "refused" – which you apply with one
-     click after a quick read. If the company wants a confirmation (link, ID) or its own form, the company goes to
+     click after a quick read. If the company wants a confirmation (link, ID) or points to a form or an opt-out page, the company goes to
      **Needs you**. Drop It never clicks links and never settles anything on its own.
 
    **Read reply** and **Read confirmation** show you the mail as plain text – fetched from the mailbox right then,

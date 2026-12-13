@@ -33,6 +33,15 @@ AUTO_BODY = re.compile(
     r"|do not reply|no-?reply|bitte (?:antworten sie )?nicht (?:auf diese|direkt)|antworten sie nicht auf diese",
     re.IGNORECASE,
 )
+# a confirmation of receipt in the words of the text alone (ABIS: "Ihre Nachricht ist bei uns eingegangen und wird unter
+# der Ticketnummer … geführt")
+RECEIPT_BODY = re.compile(
+    r"(?:nachricht|anfrage|e-?mail|schreiben|antrag|request|message|e-?mail|inquiry) (?:ist|sind|has been|was) (?:bei uns |hiermit )?"
+    r"(?:eingegangen|erhalten|received|logged)|wird unter (?:der|dem) (?:ticket|vorgangs|bearbeitungs)?(?:nummer|zeichen|ticket)"
+    r"|we (?:have |hereby )?(?:received|acknowledge receipt of) your|this is (?:an|your) (?:automatic )?(?:confirmation|acknowledg)"
+    r"|(?:ticket|case|reference) (?:number|id|no\.?) (?:is|has been)|eingangsbest[äa]tigung|best[äa]tigen (?:hiermit )?den eingang",
+    re.IGNORECASE,
+)
 LATER_BODY = re.compile(
     r"(?:we|our team) will (?:get back|respond|reply|be in touch|contact you|process|review)|will be (?:processed|reviewed|handled)"
     r"|(?:wir|unser team) (?:werden|wird) (?:uns|ihre|ihnen|sich)|wird (?:umgehend |schnellstm[öo]glich )?bearbeitet"
@@ -67,6 +76,7 @@ SUGGEST_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(
             r"(?:use|submit|complete|fill (?:in|out)) (?:our|the) (?:online |web |privacy |dsar )?(?:form|portal)"
             r"|privacy (?:request )?portal|web ?form|online[- ]formular|(?:über|ueber) unser (?:online-?)?formular"
+            r"|opt[- ]?out (?:page|tool|link|site|form|portal)|opt-out-seite|visit our opt[- ]?out|(?:set|manage) your (?:privacy )?preferences"
             r"|kontaktformular|datenschutzportal",
             re.IGNORECASE,
         ),
@@ -99,6 +109,8 @@ SUGGEST_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         ),
     ),
 )
+
+RULES = 2  # raised when the rules change: open replies are read once more with the new ones
 
 OUR_REF = re.compile(r"^DI-", re.IGNORECASE)
 
@@ -141,7 +153,11 @@ def read(subject: str, body: str = "", headers: str = "") -> Reading:
     suggest = next((name for name, rule in SUGGEST_RULES if rule.search(text)), None)
     head = body[:2000]
     marked = _auto_header(headers)
-    worded = bool(AUTO_SUBJECT.search(subject or "") or (AUTO_BODY.search(head) and LATER_BODY.search(head)))
+    worded = bool(
+        AUTO_SUBJECT.search(subject or "")
+        or RECEIPT_BODY.search(head)
+        or (AUTO_BODY.search(head) and LATER_BODY.search(head))
+    )
     return Reading(
         auto=not suggest and (marked or worded), marked=marked, suggest=suggest, tickets=tickets(f"{subject}\n{head}")
     )

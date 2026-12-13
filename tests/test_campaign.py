@@ -394,3 +394,40 @@ async def test_replies_of_older_versions_are_read_once(hass: HomeAssistant, cata
     await c.async_scan(NOON + timedelta(days=1))
     assert c.status("da-adtech") == "sent" and c.records["da-adtech"]["ack"]["subject"].startswith("[Support")
     assert c.status("da-acme") == "answered" and c.records["da-acme"]["reply"]["suggest"] == "deleted"
+
+
+async def test_auto_submitted_is_read_from_the_parsed_headers(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    ref = c.records["da-adtech"]["ref"]
+    mail.reply(51, "privacy@adtech.example", f"Re: Antrag [{ref}]")
+    mail.bodies[51] = "Thanks."
+    mail.headers[51] = "Received: x\nAuto-Submitted: auto-replied"
+    await c.async_scan(NOON + timedelta(days=1))
+    assert c.status("da-adtech") == "sent" and c.records["da-adtech"]["ack"]
+
+
+async def test_newer_rules_read_open_replies_once_more(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail)
+    c.start_round(NOON)
+    await send_all(c, NOON)
+    record = c.records["da-adtech"]
+    record["status"] = "answered"
+    record["reply"] = {
+        "from": "d@adtech.example",
+        "subject": "(T-516) Antrag",
+        "uid": 61,
+        "mailbox": "INBOX",
+        "suggest": None,
+    }
+    mail.reply(61, "d@adtech.example", "(T-516) Antrag")
+    mail.bodies[61] = "Ihre Nachricht ist bei uns eingegangen und wird unter der Ticketnummer T-516 geführt."
+    manual = c.records["da-acme"]
+    manual["status"] = "action"
+    manual["reply"] = {"from": "x@acme.example", "subject": "AW", "uid": 62, "mailbox": "INBOX", "suggest": None}
+    await c.async_scan(NOON + timedelta(days=1))
+    assert c.status("da-adtech") == "sent" and record["ack"]
+    assert c.status("da-acme") == "action"  # put there by the user: left alone

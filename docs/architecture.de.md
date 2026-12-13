@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.3.0 (Dezember 2026), Frieda 3.0.1.
+[arc42](https://arc42.org). Stand: Drop It 0.3.1 (Dezember 2026), Frieda 3.0.1.
 
 ---
 
@@ -148,7 +148,7 @@ custom_components/friedafetch_dropit/
    Kopfzeilen lokal mit festen Regeln: Eingangsbestätigung (RFC-3834-Kopfzeilen, typische Betreffs, „automatisch“ plus
    „wir melden uns“) → `ack`, Stand bleibt, Ereignis `acknowledged`; sonst → `answered` mit `suggest` (deleted, no_data,
    refused) bzw. `action` bei verify/form, Ereignis `reply`. Ein zweites Mal nur „bestätigungsartig“ formuliert zählt als
-   Antwort (Ticketsysteme behalten den Betreff). Antworten älterer Versionen werden einmal so nachgelesen.
+   Antwort (Ticketsysteme behalten den Betreff). Ändern sich die Regeln (`classify.RULES`), werden offene Antworten einmal nachgelesen.
 3. Absender `mailer-daemon`/`postmaster`: Text holen, Zeichen suchen → `failed` („bounced“).
 4. Gesehene Message-IDs werden gemerkt (höchstens 1000), damit nichts doppelt zählt.
 

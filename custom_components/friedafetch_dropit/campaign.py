@@ -593,13 +593,19 @@ class Campaign:
         keeps the request running with its deadline; an answer becomes a task, with a suggestion where the rules find
         one."""
         record = self.records[key]
+        ack = record.get("ack") or {}
+        if (summary.get("message_id") and summary.get("message_id") == ack.get("message_id")) or (
+            summary.get("uid") == ack.get("uid") and (summary.get("mailbox") or "INBOX") == ack.get("mailbox")
+        ):
+            return 0  # the confirmation itself, found again
         body, headers = "", ""
         if summary.get("uid") is not None:
             try:
                 message = await self.mail.async_get_message(
                     summary.get("mailbox") or "INBOX", int(summary["uid"]), max_chars=20000, include_headers=True
                 )
-                body, headers = str(message.get("body") or ""), str(message.get("raw_headers") or "")
+                body = str(message.get("body") or "")
+                headers = await self._auto_headers(summary.get("mailbox") or "INBOX", int(summary["uid"]), message)
             except Exception as err:  # noqa: BLE001 - unread, it still counts as a reply
                 _LOGGER.debug("Could not read the reply: %s", err)
         reading = classify.read(subject, body, headers)
@@ -620,21 +626,45 @@ class Campaign:
             self._fire("acknowledged", key)
             return 1
         record["status"] = ST_ACTION if reading.suggest in ("verify", "form") else ST_ANSWERED
-        record["reply"] = {**mail, "suggest": reading.suggest}
+        record["reply"] = {**mail, "suggest": reading.suggest, "rules": classify.RULES}
         self._history(record, "answered", now)
         self._fire("reply", key)
         return 1
 
+    async def _auto_headers(self, mailbox: str, uid: int, message: dict[str, Any]) -> str:
+        """The headers that flag an automatic mail. Frieda's raw header block stops after 4000 characters, before
+        Auto-Submitted in many mails (long Received and DKIM lines first): these come from the parsed message."""
+        mail: Any = self.mail
+        if hasattr(mail, "async_fetch_raw"):
+            try:
+                _item, msg = await mail.async_fetch_raw(mailbox, uid)
+                return "\n".join(
+                    f"{name}: {value}"
+                    for name, value in msg.items()
+                    if name.lower() in ("auto-submitted", "precedence", *classify.AUTO_HEADERS)
+                )
+            except Exception as err:  # noqa: BLE001 - the text and subject still decide
+                _LOGGER.debug("Could not read the headers: %s", err)
+        return str(message.get("raw_headers") or "")
+
     async def _reread_old_replies(self, now: datetime) -> None:
-        """Replies found before 0.3.0 were never read: once, the rules look at them as at a new one. A confirmation of
-        receipt puts the request back to waiting, with its deadline and reminder as before."""
+        """Open replies read by older rules (or none, before 0.3.0) are read once more, as a new one would be. A
+        confirmation of receipt puts the request back to waiting, with its deadline and reminder as before."""
         for record in self.records.values():
             reply = record.get("reply")
-            if record.get("status") != ST_ANSWERED or not reply or "suggest" in reply:
+            if (
+                record.get("status") not in (ST_ANSWERED, ST_ACTION)
+                or not reply
+                or reply.get("rules") == classify.RULES
+            ):
                 continue
+            if record.get("status") == ST_ACTION and reply.get("suggest") not in ("verify", "form"):
+                continue  # the user put it there
             message = await self._fetch_reply(reply)
             body = str((message or {}).get("body") or "")
-            headers = str((message or {}).get("raw_headers") or "")
+            headers = (
+                await self._auto_headers(reply.get("mailbox") or "INBOX", int(reply["uid"]), message) if message else ""
+            )
             reading = classify.read(str(reply.get("subject") or ""), body, headers)
             record["tickets"] = list(dict.fromkeys([*(record.get("tickets") or []), *reading.tickets]))[:5]
             if reading.auto and message is not None:
@@ -643,8 +673,8 @@ class Campaign:
                 self._history(record, "acknowledged", now)
                 continue
             reply["suggest"] = reading.suggest
-            if reading.suggest in ("verify", "form"):
-                record["status"] = ST_ACTION
+            reply["rules"] = classify.RULES
+            record["status"] = ST_ACTION if reading.suggest in ("verify", "form") else ST_ANSWERED
 
     async def _scan_mailboxes(self) -> list[str]:
         """Every folder a reply may end up in: the companies' answers come from ticket systems the provider often files

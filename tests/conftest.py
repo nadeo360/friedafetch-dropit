@@ -136,6 +136,16 @@ class FakeMail:
             "attachments": [{"filename": "Bestaetigung.pdf"}] if found else [],
         }
 
+    async def async_fetch_raw(self, mailbox: str, uid: int) -> tuple[Any, Any]:
+        from email.message import Message  # noqa: PLC0415
+
+        await self.async_get_message(mailbox, uid)  # raises like Frieda for a message that is gone
+        msg = Message()
+        for line in self.headers.get(uid, "").splitlines():
+            name, _, value = line.partition(":")
+            msg[name.strip()] = value.strip()
+        return None, msg
+
     def reply(
         self, uid: int, sender: str, subject: str, date: str = "2027-01-10T10:00:00+01:00", mailbox: str = "INBOX"
     ) -> None:
