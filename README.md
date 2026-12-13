@@ -62,7 +62,7 @@ Frieda connects to. No second password is needed.
 | [**Frieda Postfach**](https://github.com/nadeo360/friedafetch-mail) (`friedafetch_mail`) | Inbox automation: rules with push, receipts, parcels, the daily overview, optional AI sorting. |
 | [**Frieda Drop It!**](https://github.com/nadeo360/friedafetch-dropit) (`friedafetch_dropit`) | GDPR erasure requests to data brokers: sending in rounds, deadlines, reminders, complaint drafts. |
 
-All three are in the Marketplace (HACS). The extensions attach to an account you set up in Frieda, use its
+All three install through the Marketplace (HACS). The extensions attach to an account you set up in Frieda, use its
 connection and show the same account switch in their panels, with the names from Frieda.
 
 ## Requirements
