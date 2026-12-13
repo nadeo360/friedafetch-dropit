@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Frieda Drop It",
+        "title": "Frieda Drop It!",
         "description": "Drop It schickt Datenhändlern in deinem Namen Löschanträge nach der DSGVO und behält die Fristen im Blick. Die Briefe gehen über das E-Mail-Konto eines Frieda-Kontos. Zu Beginn ist der Testmodus an: Jeder Brief geht dann nur an dich selbst.",
         "data": {
           "account": "Frieda-Konto"
@@ -39,7 +39,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Frieda Drop It",
+        "title": "Frieda Drop It!",
         "menu_options": {
           "person": "Persönliche Angaben",
           "scope": "Welche Firmen",

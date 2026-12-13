@@ -67,6 +67,7 @@ HISTORY_MAX = 30
 SEEN_MAX = 1000
 MAX_ATTEMPTS = 3  # a letter that fails this often is marked failed
 PAUSE_AFTER_ERROR = timedelta(minutes=30)
+MIN_GAP = timedelta(minutes=2)  # never two letters closer together, even when the user pushes single brokers
 SCAN_LIMIT = 100
 BOUNCE_SENDERS = ("mailer-daemon", "postmaster", "mail-daemon")
 # a reply may still come after the reminder or after the user asked for an identity check
@@ -360,7 +361,13 @@ class Campaign:
             self._save()
 
     def _next(self) -> tuple[str, dict[str, Any]] | None:
-        """Reminders first (their deadline runs), then the queue in the order it was filled."""
+        """Brokers the user pushed first, then reminders (their deadline runs), then the queue in the order it was filled."""
+        pushed = sorted(
+            ((k, r) for k, r in self.records.items() if r.get("status") == ST_QUEUED and r.get("priority")),
+            key=lambda kr: (str(kr[1].get("queued_at") or ""), kr[0]),
+        )
+        if pushed:
+            return pushed[0]
         reminders = [(k, r) for k, r in self.records.items() if r.get("status") == ST_REMIND]
         if reminders:
             return reminders[0]
@@ -370,12 +377,42 @@ class Campaign:
         )
         return queued[0] if queued else None
 
+    def waiting_for(self, now: datetime | None = None) -> str | None:
+        """Why the next letter cannot go out right now (blocked, paused, hours, limit, gap), or None."""
+        now = now or dt_util.now()
+        if self.blocked(now):
+            return "blocked"
+        if not SEND_HOURS[0] <= dt_util.as_local(now).hour < SEND_HOURS[1]:
+            return "hours"
+        if self.sent_last_day(now) >= self.daily_limit:
+            return "limit"
+        if self.sent_log and (last := _parse(self.sent_log[-1])) and now - last < MIN_GAP:
+            return "gap"
+        return None
+
+    async def async_push(self, broker_id: str, now: datetime | None = None) -> dict[str, Any]:
+        """Put one broker at the front of the queue and send it at once if nothing holds sending back."""
+        now = now or dt_util.now()
+        self.mark(broker_id, "resend", now=now)
+        wait = self.waiting_for(now)
+        sent = None
+        if wait is None:
+            async with self._lock:
+                sent = await self._send_next(now)
+        return {
+            "sent": sent == broker_id,
+            "status": self.status(broker_id),
+            "waiting": wait if sent != broker_id else None,
+        }
+
     async def _send_next(self, now: datetime) -> str | None:
         if self.blocked(now):
             return None
         if not SEND_HOURS[0] <= dt_util.as_local(now).hour < SEND_HOURS[1]:
             return None
         if self.sent_last_day(now) >= self.daily_limit:
+            return None
+        if self.sent_log and (last := _parse(self.sent_log[-1])) and now - last < MIN_GAP:
             return None
         picked = self._next()
         if picked is None:
@@ -411,6 +448,7 @@ class Campaign:
         self.sent_log.append(_iso(now) or "")
         record["test"] = not self.live
         record["attempts"] = 0
+        record.pop("priority", None)
         if reminder:
             record["status"] = ST_REMINDED
             record["reminded_at"] = _iso(now)
@@ -551,8 +589,13 @@ class Campaign:
         elif action == "resend":
             if not broker.email:
                 raise CampaignError("This broker only takes requests through its web form")
+            if record.get("status") in (ST_SENT, ST_REMIND, ST_REMINDED):
+                raise CampaignError("A request to this broker is already running")
+            if record.get("status") == ST_EXCLUDED:
+                raise CampaignError("This broker is excluded; include it again first")
             record["status"] = ST_QUEUED
             record["queued_at"] = _iso(now)
+            record["priority"] = True  # the user asked for this one: it goes before the round
             record["attempts"] = 0
             record.pop("error", None)
             self._history(record, "queued", now)

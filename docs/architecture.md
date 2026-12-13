@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.1.0 (local test version, December 2026), Frieda 2.0.35.
+[arc42](https://arc42.org) template. Status: Drop It 0.1.1 (local test version, December 2026), Frieda 2.0.35.
 
 ---
 
@@ -73,7 +73,7 @@ Home Assistant:
 |---|---|---|
 | Frieda (`friedafetch`) | Python, the account's `ICloudClients` | own IMAP connection, `async_send`, `async_search`, `async_get_message` |
 | iCloud Mail | SMTP (STARTTLS), IMAP (TLS) through Frieda | sending letters, reading the inbox |
-| Browser (panel) | Home Assistant websocket, admins only | `friedafetch_dropit/state`, `round`, `mark`, `letter`, `scan` |
+| Browser (panel) | Home Assistant websocket, admins only | `friedafetch_dropit/state`, `round`, `push`, `mark`, `letter`, `scan` |
 | Automations | entities, action, event | counters, button, to-do list, `friedafetch_dropit_event` |
 | Sources of the list | only when building (`scripts/build_catalog.py`) | datenanfragen/data (Git), CPPA registry (CSV) |
 
@@ -128,7 +128,8 @@ The user sets `action` when the company needs something from them. `failed` also
 1. The user presses "Drop it!" (panel, button or action). `start_round` sets every company in the selection without a
    running request to `queued` (in order: Europe first); companies without an e-mail address become `form`.
 2. Every 3 minutes `async_tick` checks the deadlines and then – unless something blocks, within the sending window and
-   under the daily limit – sends exactly one letter. Reminders come first.
+   under the daily limit and at least two minutes after the last letter – sends exactly one letter. Companies the
+   user pushed come first, then reminders, then the round.
 3. The letter gets a new reference, goes out through Frieda's `async_send` (in test mode to the user's own address)
    and is stored in Frieda's "Sent" folder. The request becomes `sent` with a deadline one month later.
 
@@ -145,6 +146,12 @@ The user sets `action` when the company needs something from them. `failed` also
 
 The options require the check box; the entry then reloads, `async_load` sees `live` and deletes every record with
 `test=true` together with the send counter.
+
+### 6.4 Pushing a single company
+
+*Send now* (websocket `friedafetch_dropit/push`) sets the company to `queued` with `priority`, then runs one send step
+at once unless the block, the hours, the daily limit or the two-minute gap hold it back. The answer says whether the
+letter went out or what it waits for. Running requests and excluded companies are refused.
 
 ## 7. Deployment view
 
@@ -205,6 +212,7 @@ Ruff with the bandit rules; coverage floors in `pyproject.toml`.
 | The user starts a round in test mode | No letter to any company; all to the user's own address, with the recipient in the subject |
 | A round with 800 companies in live mode | At most 20 (or the limit) letters per 24 h, by day only |
 | SMTP is down | 30-minute pause, `failed` after three attempts, the rest of the queue goes on afterwards |
+| The user pushes 30 companies within a minute | One letter at once, the others at least two minutes apart, within the daily limit |
 | A company answers from a ticket address | Matched by the reference in the subject |
 | Diagnostics are pasted into an issue | No name, no address, no e-mail address, no reference |
 

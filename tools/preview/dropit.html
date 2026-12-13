@@ -50,6 +50,7 @@ el.hass = { language: "de", locale: { language: q.get("lang") || "de" }, states:
   if (m.type === "friedafetch_dropit/state") return { version: "dev", entries: [{ entry_id: "e1", title: "Drop It (privat)", label: "privat" }], entry_id: "e1", own_address: "erika@example.org", summary: summary(), rows: structuredClone(rows) };
   if (m.type === "friedafetch_dropit/letter") return letter(m.broker, m.kind);
   if (m.type === "friedafetch_dropit/round") { let n = 0; rows.forEach((r) => { if (r.status === "new" && r.email) { r.status = "queued"; n++; } }); return { queued: n }; }
+  if (m.type === "friedafetch_dropit/push") { const r = rows.find((x) => x.id === m.broker); r.status = "queued"; return { sent: false, status: "queued", waiting: "gap" }; }
   if (m.type === "friedafetch_dropit/scan") return { changed: 0 };
   if (m.type === "friedafetch_dropit/mark") { const r = rows.find((x) => x.id === m.broker); r.status = m.action === "done" ? "done" : m.action === "exclude" ? "excluded" : m.action === "resend" ? "queued" : m.action === "action" ? "action" : "new"; if (m.outcome) r.outcome = m.outcome; return { status: r.status }; }
   throw { code: "unknown_command", message: m.type };

@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Frieda Drop It",
+        "title": "Frieda Drop It!",
         "description": "Drop It sends GDPR erasure requests to data brokers in your name and keeps track of the deadlines. The letters go out through the mail account of a Frieda account. Test mode is on at first: every letter then goes to you only.",
         "data": {
           "account": "Frieda account"
@@ -39,7 +39,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Frieda Drop It",
+        "title": "Frieda Drop It!",
         "menu_options": {
           "person": "Personal details",
           "scope": "Which companies",

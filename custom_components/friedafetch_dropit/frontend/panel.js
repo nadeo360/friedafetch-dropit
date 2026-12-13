@@ -378,6 +378,9 @@ class DropItPanel extends HTMLElement {
     const b = (action, icon, label, cls = "secondary", extra = "") =>
       `<button class="${cls} ib" data-action="${action}" data-id="${id}" ${extra} ${this._s.busy ? "disabled" : ""}>${ico(icon)}${esc(label)}</button>`;
     const out = [];
+    // push this one company: to the front of the queue, out at once if limits and hours allow
+    if (r.email && ["new", "failed", "queued"].includes(r.status) || (r.email && r.status === "done" && r.in_scope))
+      out.push(b("push", "send-outline", r.status === "queued" ? t.pushQueued : r.status === "new" ? t.pushNew : t.pushAgain, ""));
     if (r.email) out.push(b("letter", "file-document-outline", t.showLetter, "secondary", 'data-kind="request"'));
     if (["reminded", "overdue", "remind"].includes(r.status)) out.push(b("letter", "bell-outline", t.showReminder, "secondary", 'data-kind="reminder"'));
     if (r.status === "overdue") out.push(b("letter", "gavel", t.showComplaint, "secondary", 'data-kind="complaint"'));
@@ -389,7 +392,7 @@ class DropItPanel extends HTMLElement {
       !["done", "excluded", "new", "queued"].includes(r.status) && { action: "done-no_data", icon: "database-off-outline", label: t.out_no_data },
       !["done", "excluded", "new", "queued"].includes(r.status) && { action: "done-refused", icon: "close-octagon-outline", label: t.out_refused },
       ["answered", "sent", "reminded"].includes(r.status) && { action: "mark-action", icon: "account-alert-outline", label: t.markAction },
-      r.email && ["new", "failed", "done", "answered", "action", "overdue"].includes(r.status) && { action: "mark-resend", icon: "email-sync-outline", label: r.status === "new" ? t.sendNow : t.resend },
+      r.email && ["answered", "action", "overdue"].includes(r.status) && { action: "push", icon: "email-sync-outline", label: t.resend },
       !["new", "excluded"].includes(r.status) && { action: "mark-reset", icon: "restore", label: t.reset },
       r.status !== "excluded" && { action: "exclude", icon: "cancel", label: t.exclude, danger: true },
     ];
@@ -531,6 +534,10 @@ class DropItPanel extends HTMLElement {
       return;
     }
     if (a?.startsWith("done-")) return this._do({ type: "friedafetch_dropit/mark", broker: id, action: "done", outcome: a.slice(5) });
+    if (a === "push")
+      return this._do({ type: "friedafetch_dropit/push", broker: id }, (r) =>
+        W.toast(this, r.sent ? t.pushSent : fmt(t.pushWaiting, t[`wait_${r.waiting || "queue"}`] || t.wait_queue)),
+      );
     if (a?.startsWith("mark-")) return this._do({ type: "friedafetch_dropit/mark", broker: id, action: a.slice(5) });
     if (a === "mark") return this._do({ type: "friedafetch_dropit/mark", broker: id, action: el.dataset.mark });
     if (a === "exclude") {

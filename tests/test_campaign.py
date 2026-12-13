@@ -193,3 +193,26 @@ async def test_rows_and_summary(hass: HomeAssistant, catalog: Catalog) -> None:
     assert rows["da-credit"]["kind"] == "access"
     s = c.summary(NOON)
     assert s["in_scope"] == 5 and s["live"] is False and s["counts"]["new"] == 5
+
+
+async def test_push_one_broker_goes_first_and_at_once(hass: HomeAssistant, catalog: Catalog) -> None:
+    mail = FakeMail()
+    c = make(hass, catalog, mail, daily_limit=3)
+    c.start_round(NOON)
+    result = await c.async_push("ca-1", NOON)  # last in the round, pushed: out at once
+    assert result == {"sent": True, "status": "sent", "waiting": None}
+    assert "priority" not in c.records["ca-1"]
+    # right after a letter the gap holds the next one back; pushed brokers still go first
+    result = await c.async_push("da-adtech", NOON + timedelta(seconds=30))
+    assert result == {"sent": False, "status": "queued", "waiting": "gap"}
+    assert await c.async_tick(NOON + timedelta(minutes=1)) is None  # the gap also binds the clock
+    assert await c.async_tick(NOON + timedelta(minutes=3)) == "da-adtech"
+    assert await c.async_tick(NOON + timedelta(minutes=6)) == "da-acme"
+    # the daily limit holds even pushed brokers back
+    c.mark("da-acme", "done", "deleted", now=NOON + timedelta(minutes=7))
+    assert (await c.async_push("da-acme", NOON + timedelta(minutes=9)))["waiting"] == "limit"
+    with pytest.raises(CampaignError):
+        await c.async_push("ca-1", NOON + timedelta(minutes=10))  # a request is running
+    night = NOON.replace(hour=22)
+    c2 = make(hass, catalog, FakeMail())
+    assert (await c2.async_push("da-acme", night))["waiting"] == "hours"

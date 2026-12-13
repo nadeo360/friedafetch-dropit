@@ -32,13 +32,13 @@ async def async_setup_frontend(hass: HomeAssistant, version: str) -> None:
     hass.data[DATA_FRONTEND] = True
     static_dir = Path(__file__).parent / "frontend"
     await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(static_dir), cache_headers=False)])
-    for command in (ws_state, ws_round, ws_mark, ws_letter, ws_scan):
+    for command in (ws_state, ws_round, ws_push, ws_mark, ws_letter, ws_scan):
         websocket_api.async_register_command(hass, command)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,
         webcomponent_name=WEBCOMPONENT,
-        sidebar_title="Drop It",
+        sidebar_title="Frieda Drop It!",
         sidebar_icon="mdi:paw",
         module_url=f"{STATIC_URL}/panel.js?v={version}",
         embed_iframe=False,
@@ -109,6 +109,18 @@ async def ws_round(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
     queued = campaign.start_round(broker_ids=msg.get("brokers"))
     connection.send_result(msg["id"], {"queued": queued})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/push", vol.Optional("entry_id"): str, vol.Required("broker"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_ws_errors
+async def ws_push(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """One broker now: to the front of the queue, sent at once unless a limit, the hours or a pause hold it back."""
+    campaign = _entry(hass, msg.get("entry_id")).runtime_data.campaign
+    connection.send_result(msg["id"], await campaign.async_push(msg["broker"]))
 
 
 @websocket_api.websocket_command(

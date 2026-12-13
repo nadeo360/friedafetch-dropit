@@ -106,6 +106,11 @@ async def test_websocket(
     assert (await call(type=f"{DOMAIN}/round", brokers=[broker["id"]]))["result"] == {"queued": 1}
     marked = await call(type=f"{DOMAIN}/mark", broker=broker["id"], action="exclude")
     assert marked["result"] == {"status": "excluded"}
+    refused = await call(type=f"{DOMAIN}/push", broker=broker["id"])  # excluded: no letter
+    assert not refused["success"] and refused["error"]["code"] == "dropit_error"
+    other = next(r for r in rows if r["email"] and r["id"] != broker["id"])
+    pushed = await call(type=f"{DOMAIN}/push", broker=other["id"])
+    assert pushed["success"] and pushed["result"]["status"] in ("sent", "queued")
     wrong = await call(type=f"{DOMAIN}/mark", broker="nope", action="exclude")
     assert not wrong["success"] and wrong["error"]["code"] == "dropit_error"
     bad = await call(type=f"{DOMAIN}/mark", broker=broker["id"], action="delete_everything")
@@ -124,7 +129,12 @@ async def test_websocket_needs_admin(
     await setup_dropit(hass, core)
     hass_admin_user.groups = []
     ws = await hass_ws_client(hass)
-    for msg in ({"type": f"{DOMAIN}/state"}, {"type": f"{DOMAIN}/round"}, {"type": f"{DOMAIN}/letter", "broker": "x"}):
+    for msg in (
+        {"type": f"{DOMAIN}/state"},
+        {"type": f"{DOMAIN}/round"},
+        {"type": f"{DOMAIN}/push", "broker": "x"},
+        {"type": f"{DOMAIN}/letter", "broker": "x"},
+    ):
         await ws.send_json_auto_id(msg)
         result = await ws.receive_json()
         assert not result["success"] and result["error"]["code"] == "unauthorized"

@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.1.0 (lokale Testversion, Dezember 2026), Frieda 2.0.35.
+[arc42](https://arc42.org). Stand: Drop It 0.1.1 (lokale Testversion, Dezember 2026), Frieda 2.0.35.
 
 ---
 
@@ -73,7 +73,7 @@ eigenen Home Assistant:
 |---|---|---|
 | Frieda (`friedafetch`) | Python, `ICloudClients` des Kontos | eigene IMAP-Verbindung, `async_send`, `async_search`, `async_get_message` |
 | iCloud Mail | SMTP (STARTTLS), IMAP (TLS) über Frieda | Briefe senden, Posteingang lesen |
-| Browser (Panel) | Home-Assistant-Websocket, nur Admins | `friedafetch_dropit/state`, `round`, `mark`, `letter`, `scan` |
+| Browser (Panel) | Home-Assistant-Websocket, nur Admins | `friedafetch_dropit/state`, `round`, `push`, `mark`, `letter`, `scan` |
 | Automationen | Entitäten, Aktion, Ereignis | Zähler, Button, To-do-Liste, `friedafetch_dropit_event` |
 | Quellen der Liste | nur beim Bau (`scripts/build_catalog.py`) | datenanfragen/data (Git), CPPA-Register (CSV) |
 
@@ -128,7 +128,8 @@ custom_components/friedafetch_dropit/
 1. Der Nutzer drückt „Aus!“ (Panel, Button oder Aktion). `start_round` setzt alle Firmen der Auswahl ohne laufenden
    Antrag auf `queued` (mit Reihenfolge: Europa zuerst); Firmen ohne E-Mail werden zu `form`.
 2. Alle 3 Minuten prüft `async_tick`: Fristen, dann – falls nichts blockiert, im Versandfenster und unter dem
-   Tageslimit – genau einen Brief. Erinnerungen haben Vorrang.
+   Tageslimit und mindestens zwei Minuten nach dem letzten Brief – genau einen Brief. Vom Nutzer angestoßene Firmen
+   gehen vor, dann Erinnerungen, dann die Runde.
 3. Der Brief bekommt ein neues Zeichen, geht über Friedas `async_send` (im Testmodus an die eigene Adresse) und
    landet in Friedas „Gesendet“-Ordner. Der Antrag wird `sent` mit Frist +1 Monat.
 
@@ -145,6 +146,12 @@ custom_components/friedafetch_dropit/
 
 Die Optionen verlangen das Häkchen; danach lädt der Eintrag neu, `async_load` sieht `live` und löscht alle
 Datensätze mit `test=true` samt Versandzähler.
+
+### 6.4 Einzelne Firma anstoßen
+
+*Jetzt senden* (Websocket `friedafetch_dropit/push`) setzt die Firma auf `queued` mit `priority` und führt sofort
+einen Versandschritt aus, außer Sperre, Uhrzeit, Tageslimit oder die zwei Minuten Abstand halten ihn auf. Die Antwort
+sagt, ob der Brief raus ist oder worauf er wartet. Laufende Anträge und ausgeschlossene Firmen werden abgewiesen.
 
 ## 7. Verteilungssicht
 
@@ -207,6 +214,7 @@ Ruff mit Bandit-Regeln; Mindestabdeckung in `pyproject.toml`.
 | Nutzer startet eine Runde im Testmodus | Kein Brief an eine Firma; alle an die eigene Adresse, mit Empfänger im Betreff |
 | Runde mit 800 Firmen im Echtbetrieb | Höchstens 20 (bzw. Limit) Briefe je 24 h, nur tagsüber |
 | SMTP fällt aus | 30 Minuten Pause, nach drei Versuchen `failed`, Rest der Warteschlange läuft danach weiter |
+| Nutzer stößt 30 Firmen in einer Minute an | Ein Brief sofort, die anderen mit mindestens zwei Minuten Abstand, im Tageslimit |
 | Firma antwortet von einer Ticket-Adresse | Zuordnung über das Zeichen im Betreff |
 | Diagnose wird in ein Issue kopiert | Kein Name, keine Anschrift, keine Mailadresse, kein Zeichen |
 

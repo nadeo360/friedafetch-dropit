@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.png" alt="Frieda Drop It" width="520"></p>
+<p align="center"><img src="assets/logo.png" alt="Frieda Drop It!" width="520"></p>
 
 *[English](README.md) · Deutsch*
 
@@ -73,13 +73,15 @@ hat.
 
 ## Panel
 
-In der Seitenleiste erscheint **Drop It** (nur für Admins), gebaut mit der Frieda-Design-Bibliothek:
+In der Seitenleiste erscheint **Frieda Drop It!** (nur für Admins), gebaut mit der Frieda-Design-Bibliothek:
 
 - **Übersicht:** Stand als Ring-Diagramm, Kennzahlen, Schaltfläche *Aus! – Runde starten*, *Nach Antworten suchen*
   und die nächsten Fristen.
 - **Firmen:** alle Firmen mit Suche, Filter nach Stand und Region und aufklappbaren Zeilen mit Verlauf. Dort siehst
-  du jeden Brief als Vorschau, hältst das Ergebnis fest (*Daten gelöscht*, *Keine Daten*, *Abgelehnt*), schickst
-  erneut, setzt zurück oder schließt eine Firma aus.
+  du jeden Brief als Vorschau, hältst das Ergebnis fest (*Daten gelöscht*, *Keine Daten*, *Abgelehnt*), setzt zurück
+  oder schließt eine Firma aus. *Jetzt senden* stellt eine einzelne Firma ganz nach vorn und schickt ihren Brief
+  sofort, soweit Tageslimit, Versandzeit und die zwei Minuten Abstand zwischen zwei Briefen es erlauben; sonst geht
+  er als Erstes raus, sobald sie es tun. Gut, um den Testmodus mit einem Brief statt einer ganzen Runde auszuprobieren.
 - **Aufgaben:** was Drop It nicht allein kann: Antworten prüfen, Webformulare, Identitätsnachweise, Beschwerden.
 
 ## Entitäten und Ereignisse
@@ -103,6 +105,11 @@ stehen nie im Ereignis.
   Die US-Gesetze (CCPA, Kaliforniens Lösch-Portal DROP) gelten nur für Einwohner Kaliforniens.
 - Firmen, die nur Webformulare annehmen oder einen Ausweis verlangen, landen als Aufgabe bei dir.
 - Ob eine Antwort „gelöscht“ oder „abgelehnt“ bedeutet, entscheidest du. Drop It wertet Antworten nicht aus.
+- iCloud Mail erlaubt etwa 1.000 Mails pro Tag und Konto. Drop It bleibt weit darunter (Standard 20 am Tag, höchstens
+  50, mindestens zwei Minuten Abstand), deine normale Post läuft also weiter. Rückläufer von veralteten Adressen
+  werden zu Aufgaben; viele davon in kurzer Zeit wären für den Ruf des Kontos das größere Risiko als die Menge.
+- Auch im Testmodus schickt eine ganze Runde bis zum Tageslimit – nur an dich. Für einen ersten Versuch besser
+  einzelne Firmen anstoßen.
 - Drop It ist keine Rechtsberatung.
 
 ## Sicherheit und Datenschutz

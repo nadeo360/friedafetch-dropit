@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.png" alt="Frieda Drop It" width="520"></p>
+<p align="center"><img src="assets/logo.png" alt="Frieda Drop It!" width="520"></p>
 
 *English · [Deutsch](README.de.md)*
 
@@ -72,13 +72,15 @@ company.
 
 ## Panel
 
-**Drop It** appears in the sidebar (admins only), built with the Frieda design library:
+**Frieda Drop It!** appears in the sidebar (admins only), built with the Frieda design library:
 
 - **Overview:** status as a ring chart, key figures, the button *Drop it! – start a round*, *Look for replies* and the
   next deadlines.
 - **Companies:** every company with search, filters by status and region and expandable rows with their history.
-  There you preview every letter, record the outcome (*Data erased*, *No data held*, *Refused*), send again, reset
-  or exclude a company.
+  There you preview every letter, record the outcome (*Data erased*, *No data held*, *Refused*), reset or exclude a
+  company. *Send now* puts a single company at the front of the queue and sends its letter at once, as long as the
+  daily limit, the sending hours and the two-minute gap between letters allow it; otherwise it goes out first as soon
+  as they do. A good way to try test mode with one letter instead of a whole round.
 - **Tasks:** what Drop It cannot do alone: reviewing replies, web forms, proof of identity, complaints.
 
 ## Entities and events
@@ -102,6 +104,11 @@ the event.
   US laws (CCPA, California's deletion platform DROP) apply to residents of California only.
 - Companies that take requests only through web forms or want an ID document become a task for you.
 - Whether a reply means "erased" or "refused" is your call. Drop It does not interpret replies.
+- iCloud Mail allows about 1,000 messages a day per account. Drop It stays far below that (20 a day by default, at
+  most 50, at least two minutes apart), so your normal mail keeps working. Bounces from outdated addresses become
+  tasks; many of them in a short time would be the bigger risk for the account's reputation than the number.
+- In test mode a full round also sends up to the daily limit, but to yourself – for a first try, push single
+  companies instead.
 - Drop It is not legal advice.
 
 ## Security and privacy
