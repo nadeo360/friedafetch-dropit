@@ -591,7 +591,7 @@ class Campaign:
         """The inbox and the spam folder: providers often file the companies' answers (ticket systems, notices in
         English) as spam, and many bounces land there too."""
         boxes = ["INBOX"]
-        special = getattr(self.mail, "async_special_mailbox", None)
+        special: Any = getattr(self.mail, "async_special_mailbox", None)
         if callable(special):
             try:
                 junk = await special("junk")
