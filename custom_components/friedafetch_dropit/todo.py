@@ -1,6 +1,7 @@
 """To-do list of what Drop It cannot do alone: replies to review, web forms, identity checks, complaints.
 
-Ticking an item off settles the request ("done", outcome "manual"); the panel offers the finer outcomes.
+Ticking an item off settles the request ("done", outcome "manual"); the panel offers the finer outcomes. Only admins
+may tick items off. Every user can read the list, so it names the company and never the subject of its reply.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ class DropItTodo(DropItEntity, TodoListEntity):
         texts = TEXTS["de" if self.hass.config.language.startswith("de") else "en"]
         items = []
         for row in self.campaign.todo_rows():
-            detail = row.get("webform") if row["status"] == ST_FORM else (row.get("reply") or {}).get("subject")
+            detail = row.get("webform") if row["status"] == ST_FORM else None
             items.append(
                 TodoItem(
                     uid=row["id"],
@@ -62,6 +63,7 @@ class DropItTodo(DropItEntity, TodoListEntity):
     async def async_update_todo_item(self, item: TodoItem) -> None:
         if item.status != TodoItemStatus.COMPLETED:
             return
+        await self.async_require_admin()
         if not item.uid or self.campaign.status(item.uid) not in (
             ST_ANSWERED,
             ST_OVERDUE,

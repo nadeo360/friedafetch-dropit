@@ -32,7 +32,7 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 
 @pytest.fixture(autouse=True)
 def no_network() -> Generator[None]:
-    """Frieda's CalDAV discovery, contacts and the unread count succeed without network."""
+    """Frieda's CalDAV discovery, contacts, the unread count and the folder list succeed without network."""
     with (
         patch(
             "custom_components.friedafetch.caldav_client.ICloudCalDav.async_discover",
@@ -41,6 +41,11 @@ def no_network() -> Generator[None]:
         ),
         patch("custom_components.friedafetch.carddav_client.ICloudCardDav.async_search", AsyncMock(return_value=[])),
         patch("custom_components.friedafetch.mail.ICloudMail.async_search_uids", AsyncMock(return_value=[])),
+        # the reply scan lists the folders first; unpatched, it would try a real IMAP login
+        patch(
+            "custom_components.friedafetch.mail.ICloudMail.async_mailboxes",
+            AsyncMock(return_value=[{"name": "INBOX", "special_use": None}]),
+        ),
     ):
         yield
 

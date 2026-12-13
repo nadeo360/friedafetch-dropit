@@ -176,7 +176,8 @@ stehen nie im Ereignis.
 Siehe [SECURITY.md](https://github.com/nadeo360/friedafetch-dropit/blob/main/SECURITY.md). Kurz: Deine Angaben bleiben in Home Assistant und sind in Diagnosedaten
 ausgeblendet. Briefe gehen nur an Adressen aus der Firmenliste (mitgeliefert oder von dir nach Prüfung übernommen),
 nie an Adressen aus eingehenden Mails.
-Alle Panel-Befehle und die Aktion sind nur für Admins.
+Alle Panel-Befehle, die Aktion, die Schaltfläche und das Abhaken einer Aufgabe sind nur für Admins; die
+Aufgabenliste nennt die Firma, nie den Betreff ihrer Antwort.
 
 ## Entwicklung
 

@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 from unittest.mock import AsyncMock
 
+import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -263,3 +264,55 @@ async def test_reading_a_reply_needs_one(
     await ws.send_json_auto_id({"type": f"{DOMAIN}/reply", "entry_id": entry.entry_id, "broker": "da-adtech"})
     result = await ws.receive_json()
     assert not result["success"] and "No reply" in result["error"]["message"]
+
+
+async def test_button_and_tasks_need_admin(
+    hass: HomeAssistant, hass_admin_user: MockUser, hass_read_only_user: MockUser, sent: AsyncMock, inbox: AsyncMock
+) -> None:
+    """Entity actions are open to every user: the button and ticking off a task check for an admin themselves."""
+    from homeassistant.core import Context  # noqa: PLC0415
+    from homeassistant.exceptions import Unauthorized  # noqa: PLC0415
+
+    core = await setup_core(hass)
+    entry = await setup_dropit(hass, core, region_us=False)
+    campaign = entry.runtime_data.campaign
+    registry = er.async_get(hass)
+    entities = {e.translation_key: e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)}
+    broker = next(b for b in campaign.scope() if b.email)
+    campaign.mark(broker.id, "action")
+    campaign.records[broker.id]["reply"] = {"subject": "Ihre Anfrage zu Erika Mustermann"}
+    await hass.async_block_till_done()
+
+    reader = Context(user_id=hass_read_only_user.id)
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": entities["start_round"]}, blocking=True, context=reader
+        )
+    assert campaign.summary()["queued"] == 0
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            "todo",
+            "update_item",
+            {"entity_id": entities["tasks"], "item": broker.id, "status": "completed"},
+            blocking=True,
+            context=reader,
+        )
+    assert campaign.status(broker.id) == "action"
+
+    # every user can read the list: the company, never the subject of its reply
+    todo = hass.data["entity_components"]["todo"].get_entity(entities["tasks"])
+    assert all("Erika" not in (item.description or "") for item in todo.todo_items)
+
+    admin = Context(user_id=hass_admin_user.id)
+    await hass.services.async_call(
+        "todo",
+        "update_item",
+        {"entity_id": entities["tasks"], "item": broker.id, "status": "completed"},
+        blocking=True,
+        context=admin,
+    )
+    assert campaign.status(broker.id) == "done"
+    await hass.services.async_call(
+        "button", "press", {"entity_id": entities["start_round"]}, blocking=True, context=admin
+    )
+    assert campaign.summary()["queued"] > 0
