@@ -14,7 +14,7 @@ from custom_components.friedafetch.schema import vol
 
 from . import catalog_update
 from .campaign import CampaignError
-from .const import DOMAIN, OUTCOMES
+from .const import CONF_ACCOUNT, DOMAIN, OUTCOMES
 from .letters import MAX_BODY, TEMPLATE_KEYS, TemplateError
 
 PANEL_URL_PATH = "frieda-drop-it"
@@ -111,20 +111,37 @@ async def ws_state(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     """Summary and all brokers with their requests (the panel filters and pages them itself)."""
     entry = _entry(hass, msg.get("entry_id"), fallback=True)
     campaign = entry.runtime_data.campaign
+    loaded = hass.config_entries.async_loaded_entries(DOMAIN)
+    names: dict[str, str] = {}
+    available: list[dict[str, str]] = []
+    providers: dict[str, str] = {}
+    try:  # Frieda 3.0: the names people gave the accounts, and accounts Drop It is not set up for yet
+        from custom_components.friedafetch.accounts import accounts_without, display_names  # noqa: PLC0415
+        from custom_components.friedafetch.providers import provider_id  # noqa: PLC0415
+
+        cores = [c for c in (hass.config_entries.async_get_entry(e.data.get(CONF_ACCOUNT, "")) for e in loaded) if c]
+        names = display_names(hass, cores)
+        providers = {c.entry_id: provider_id(c.data) for c in cores}
+        available = accounts_without(hass, DOMAIN)
+    except ImportError:
+        pass
     entries = [
         {
             "entry_id": e.entry_id,
             "title": e.title,
             "label": e.runtime_data.label,
+            "name": names.get(e.data.get(CONF_ACCOUNT, ""), e.runtime_data.label),
+            "provider": providers.get(e.data.get(CONF_ACCOUNT, ""), ""),
             "address": e.runtime_data.campaign.own_address,
         }
-        for e in hass.config_entries.async_loaded_entries(DOMAIN)
+        for e in loaded
     ]
     connection.send_result(
         msg["id"],
         {
             "version": hass.data.get(DATA_VERSION),
             "entries": entries,
+            "available": available,
             "entry_id": entry.entry_id,
             "own_address": campaign.own_address,
             "summary": campaign.summary(),

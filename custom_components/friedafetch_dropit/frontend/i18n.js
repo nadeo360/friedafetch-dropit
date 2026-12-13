@@ -4,6 +4,7 @@ export const I18N = {
   de: {
     title: "Frieda Drop It!",
     accountsLabel: "Konto",
+    accountSetUp: "Einrichten",
     tabsLabel: "Bereiche",
     loading: "Lade …",
     noFrieda: "Die Frieda-Design-Bibliothek fehlt. Bitte aktualisiere Frieda.",
@@ -240,6 +241,7 @@ export const I18N = {
   en: {
     title: "Frieda Drop It!",
     accountsLabel: "Account",
+    accountSetUp: "Set up",
     tabsLabel: "Sections",
     loading: "Loading …",
     noFrieda: "Frieda's design library is missing. Please update Frieda.",

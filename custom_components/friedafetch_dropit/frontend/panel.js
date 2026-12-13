@@ -6,6 +6,7 @@ const { I18N } = await import(`./i18n.js${VERSION_QUERY}`);
 
 // Frieda's design library, served by Frieda itself, so every Frieda panel looks and behaves the same.
 const UI_API = 5;
+const SETUP_HREF = "/config/integrations/dashboard/add?domain=friedafetch_dropit"; // Home Assistant's "add" dialog
 let W = null;
 try {
   W = await import(`/friedafetch_static/ui.js${VERSION_QUERY}`);
@@ -98,7 +99,6 @@ const STYLE = `
   .tpl button.chip.ph { display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-background-color, #f0f0f0); color: var(--primary-text-color); border: none; border-radius: 16px; padding: 4px 10px; font-size: 12.5px; min-height: 0; cursor: pointer; }
   .tpl button.chip.ph code { font-size: 12px; color: var(--primary-color); }
   .tpl button.chip.ph span { color: var(--secondary-text-color); }
-  .toolbar select.account { margin-right: 10px; min-width: 0; max-width: min(280px, 45vw); }
   .acts details.menu .menu-list { left: 0; right: auto; }
   .hist { list-style: none; padding: 0; margin: 4px 0 0; font-size: 13px; }
   .hist li { display: flex; gap: 10px; padding: 2px 0; }
@@ -274,13 +274,16 @@ class DropItPanel extends HTMLElement {
     }
   }
 
+  // the accounts as Frieda UI's switcher (as in Frieda and Frieda Postfach), with Frieda accounts not set up yet
   _accounts() {
     const d = this._s.data;
-    if (!d || (d.entries || []).length < 2) return "";
-    const opts = d.entries
-      .map((e) => `<option value="${esc(e.entry_id)}" ${e.entry_id === d.entry_id ? "selected" : ""}>${esc(e.label)}${e.address ? ` · ${esc(e.address)}` : ""}</option>`)
-      .join("");
-    return `<select class="fsel account" data-filter="account" aria-label="${esc(this.t.accountsLabel)}">${opts}</select>`;
+    if (!d || !W.accountBar) return "";
+    const pending = W.navigate ? (d.available || []).map((x) => ({ id: x.entry_id, name: x.name, provider: x.provider })) : [];
+    if ((d.entries || []).length < 2 && !pending.length) return "";
+    const list = d.entries.map((e) => ({ id: e.entry_id, name: e.name || e.label, provider: e.provider }));
+    const cur = d.entries.find((e) => e.entry_id === d.entry_id);
+    const facts = cur?.address ? [{ icon: "email-outline", text: cur.address }] : [];
+    return W.accountBar(list, d.entry_id, facts, this.t.accountsLabel, pending, SETUP_HREF, this.t.accountSetUp);
   }
 
   _notes() {
@@ -676,13 +679,13 @@ class DropItPanel extends HTMLElement {
     else if (!d) body = `<div class="card"><p>${esc(s.error || t.notSetUp)}</p></div>`;
     else {
       const content = { overview: () => this._overview(), brokers: () => this._brokers(), tasks: () => this._tasks(), settings: () => this._settings() }[tab] || (() => this._overview());
-      body = `${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._notes()}${content()}`;
+      body = `${this._accounts()}${s.error ? `<div class="error" data-announce>${esc(s.error)}</div>` : ""}${this._notes()}${content()}`;
     }
     const mode = d ? `<span class="mode ${d.summary.live ? "live" : "test"}">${esc(d.summary.live ? t.liveMode : t.testMode)}</span>` : "";
     W.mount(
       this.shadowRoot,
       `<style>${W.UI_STYLE}${STYLE}</style>
-      <div class="toolbar"><ha-menu-button></ha-menu-button><img src="${esc(ICON_URL)}" alt=""><span>${esc(t.title)}</span><span class="grow"></span>${this._accounts()}${mode}</div>
+      <div class="toolbar"><ha-menu-button></ha-menu-button><img src="${esc(ICON_URL)}" alt=""><span>${esc(t.title)}</span><span class="grow"></span>${mode}</div>
       ${d ? W.renderTabs(this._tabs(), tab, t.tabsLabel) : ""}
       <div class="content widgets" ${d ? `role="tabpanel" id="tabpanel" aria-labelledby="tab-${tab}"` : ""}>${body}</div>${this._letterModal()}${W.renderConfirm(s.confirm, t)}`
     );
@@ -705,7 +708,6 @@ class DropItPanel extends HTMLElement {
     });
     root.querySelectorAll("[data-tpl]").forEach((el) => el.addEventListener("input", () => this._tplInput(el)));
     root.querySelectorAll("[data-tpl]").forEach((el) => el.addEventListener("focus", () => (this._t.field = el.dataset.tpl)));
-    root.querySelector('select[data-filter="account"]')?.addEventListener("change", (ev) => this._account(ev.target.value));
     root.querySelector('select[data-filter="region"]')?.addEventListener("change", (ev) => {
       this._f.region = ev.target.value;
       this._pages.brokers = 0;
@@ -729,6 +731,8 @@ class DropItPanel extends HTMLElement {
     const a = el.dataset.action;
     const id = el.dataset.id;
     el.closest("details.menu")?.removeAttribute("open");
+    if (a === "account") return this._account(id);
+    if (a === "nav") return W.navigate?.(el.dataset.href);
     if (a === "tpl-kind" || a === "tpl-lang") {
       this._t[a === "tpl-kind" ? "kind" : "lang"] = el.dataset.v;
       this._t.error = null;
