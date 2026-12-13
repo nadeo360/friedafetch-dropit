@@ -4,7 +4,7 @@
 
 Dieses Dokument beschreibt die Architektur von **Frieda Drop It** (`friedafetch_dropit`), der Erweiterung von
 [Frieda](https://github.com/nadeo360/friedafetch) für Löschanträge an Datenhändler, nach der Vorlage
-[arc42](https://arc42.org). Stand: Drop It 0.2.0 (lokale Testversion, Dezember 2026), Frieda 2.0.35.
+[arc42](https://arc42.org). Stand: Drop It 0.2.0 (Dezember 2026), Frieda 3.0.1.
 
 ---
 
@@ -18,7 +18,7 @@ Recht auf Löschung (Art. 17), Widerspruch (Art. 21) und Auskunft (Art. 15), mit
 eigenen Home Assistant:
 
 - eine gepflegte Liste von Firmen aus offenen Quellen,
-- Anträge in Runden, verschickt über das iCloud-Mailkonto eines Frieda-Kontos,
+- Anträge in Runden, verschickt über das Mailkonto eines Frieda-Kontos (jeder Anbieter, den Frieda kennt),
 - Fristen, Erinnerungen und ein Beschwerde-Entwurf,
 - Erkennen von Antworten und Rückläufern,
 - regelmäßige Wiederholung,
@@ -45,10 +45,11 @@ eigenen Home Assistant:
 ## 2. Randbedingungen
 
 - Home Assistant 2026.10+, Custom Integration ohne eigene Python-Abhängigkeiten.
-- Abhängig von Frieda ≥ 2.0.4 (Erweiterungs-Schnittstelle, `mail_factory`), wie Frieda Postfach.
-- iCloud SMTP/IMAP über Frieda; keine eigenen Zugangsdaten.
+- Abhängig von Frieda ≥ 3.0 (Erweiterungs-Schnittstelle, `mail_factory`, Anzeigenamen), wie Frieda Postfach.
+- SMTP/IMAP des Anbieters des Kontos (iCloud, Gmail, Telekom, GMX … oder jeder IMAP-Server) über Frieda; keine
+  eigenen Zugangsdaten.
 - Nur Quellen mit Lizenzen, die eine Weitergabe im MIT-Projekt erlauben (CC0, amtliche Daten).
-- Vorerst nur lokal (kein öffentliches Repository, kein Push).
+- Veröffentlicht wie die anderen Frieda-Module: `scripts/release.py`, signiertes ZIP, `integrity.json`, Marketplace (HACS).
 
 ## 3. Kontextabgrenzung
 
@@ -72,7 +73,7 @@ eigenen Home Assistant:
 | Partner | Kanal | Inhalt |
 |---|---|---|
 | Frieda (`friedafetch`) | Python, `ICloudClients` des Kontos | eigene IMAP-Verbindung, `async_send`, `async_search`, `async_get_message` |
-| iCloud Mail | SMTP (STARTTLS), IMAP (TLS) über Frieda | Briefe senden, Posteingang lesen |
+| Mail-Anbieter des Kontos | SMTP (TLS oder STARTTLS), IMAP (TLS) über Frieda | Briefe senden, Posteingang lesen |
 | Browser (Panel) | Home-Assistant-Websocket, nur Admins | `friedafetch_dropit/state`, `round`, `push`, `mark`, `letter`, `scan` |
 | Automationen | Entitäten, Aktion, Ereignis | Zähler, Button, To-do-Liste, `friedafetch_dropit_event` |
 | Quellen der Liste | nur beim Bau (`scripts/build_catalog.py`) | datenanfragen/data (Git), CPPA-Register (CSV) |

@@ -4,7 +4,7 @@
 
 This document describes the architecture of **Frieda Drop It** (`friedafetch_dropit`), the extension of
 [Frieda](https://github.com/nadeo360/friedafetch) for erasure requests to data brokers, following the
-[arc42](https://arc42.org) template. Status: Drop It 0.2.0 (local test version, December 2026), Frieda 2.0.35.
+[arc42](https://arc42.org) template. Status: Drop It 0.2.0 (December 2026), Frieda 3.0.1.
 
 ---
 
@@ -18,7 +18,7 @@ answer (Article 12(3)). Services such as Incogni exercise these rights for a fee
 Home Assistant:
 
 - a maintained list of companies from open sources,
-- requests in rounds, sent through the iCloud mail account of a Frieda account,
+- requests in rounds, sent through the mail account of a Frieda account (any provider Frieda supports),
 - deadlines, reminders and a complaint draft,
 - recognising replies and bounces,
 - regular repetition,
@@ -45,10 +45,11 @@ Home Assistant:
 ## 2. Constraints
 
 - Home Assistant 2026.10+, custom integration without Python requirements of its own.
-- Depends on Frieda ≥ 2.0.4 (extension interface, `mail_factory`), like Frieda Postfach.
-- iCloud SMTP/IMAP through Frieda; no credentials of its own.
+- Depends on Frieda ≥ 3.0 (extension interface, `mail_factory`, display names), like Frieda Postfach.
+- SMTP/IMAP of the account's provider (iCloud, Gmail, Telekom, GMX … or any IMAP server) through Frieda; no
+  credentials of its own.
 - Only sources whose licences allow redistribution in an MIT project (CC0, public records).
-- Local only for now (no public repository, no push).
+- Released like the other Frieda modules: `scripts/release.py`, a signed zip, `integrity.json`, Marketplace (HACS).
 
 ## 3. Context and scope
 
@@ -72,7 +73,7 @@ Home Assistant:
 | Partner | Channel | Content |
 |---|---|---|
 | Frieda (`friedafetch`) | Python, the account's `ICloudClients` | own IMAP connection, `async_send`, `async_search`, `async_get_message` |
-| iCloud Mail | SMTP (STARTTLS), IMAP (TLS) through Frieda | sending letters, reading the inbox |
+| Mail provider of the account | SMTP (TLS or STARTTLS), IMAP (TLS) through Frieda | sending letters, reading the inbox |
 | Browser (panel) | Home Assistant websocket, admins only | `friedafetch_dropit/state`, `round`, `push`, `mark`, `letter`, `scan` |
 | Automations | entities, action, event | counters, button, to-do list, `friedafetch_dropit_event` |
 | Sources of the list | only when building (`scripts/build_catalog.py`) | datenanfragen/data (Git), CPPA registry (CSV) |

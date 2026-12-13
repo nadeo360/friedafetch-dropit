@@ -1,8 +1,18 @@
-<p align="center"><img src="assets/logo.png" alt="Frieda Drop It!" width="520"></p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nadeo360/friedafetch-dropit/main/assets/logo@2x.png" alt="Frieda Drop It!" width="620">
+</p>
 
-*English · [Deutsch](README.de.md)*
+<p align="center">
+  <a href="https://github.com/nadeo360/friedafetch-dropit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/nadeo360/friedafetch-dropit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/nadeo360/friedafetch-dropit/actions/workflows/validate.yml"><img alt="hassfest & HACS" src="https://github.com/nadeo360/friedafetch-dropit/actions/workflows/validate.yml/badge.svg"></a>
+  <a href="https://github.com/nadeo360/friedafetch-dropit/actions/workflows/security.yml"><img alt="Security checks" src="https://github.com/nadeo360/friedafetch-dropit/actions/workflows/security.yml/badge.svg"></a>
+  <a href="https://github.com/nadeo360/friedafetch-dropit/releases"><img alt="Release" src="https://img.shields.io/github/v/release/nadeo360/friedafetch-dropit?display_name=tag"></a>
+  <a href="https://github.com/nadeo360/friedafetch-dropit/blob/main/LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+</p>
 
-# Frieda Drop It – erasure requests to data brokers for Frieda
+<p align="center"><b>English</b> · <a href="https://github.com/nadeo360/friedafetch-dropit/blob/main/README.de.md">Deutsch</a></p>
+
+# Frieda Drop It! – erasure requests to data brokers for Frieda
 
 **Drop It** sends GDPR requests in your name to data brokers, address brokers and ad-tech data companies: erasure
 (Article 17), objection to direct marketing and profiling (Article 21) and the request to be put on their internal
@@ -10,11 +20,12 @@ suppression list. It then keeps track of the deadlines, sends reminders, recogni
 you a ready-made complaint draft when a company stays silent. In scope it resembles services such as Incogni, but it
 runs entirely in your Home Assistant.
 
-Drop It is an extension of [Frieda](https://github.com/nadeo360/friedafetch) and sends the letters through the
-iCloud mail account of a Frieda account. No second password is needed.
+Drop It is an extension of [Frieda](https://github.com/nadeo360/friedafetch) and sends the letters through the mail
+account of a Frieda account – at iCloud, Gmail, Telekom, GMX, WEB.DE, Posteo, mailbox.org or any other provider
+Frieda connects to. No second password is needed.
 
-> **Status: local test version (0.1.0).** Not published yet. **Test mode** is on at first: every letter then goes to
-> you only, with the real recipient in the subject.
+> **Test mode is on at first:** every letter then goes to you only, with the real recipient in the subject. Drop It
+> sends real letters only once you explicitly switch them on.
 
 ## What Drop It does
 
@@ -42,17 +53,36 @@ iCloud mail account of a Frieda account. No second password is needed.
 6. **Repeat.** Many brokers buy data again. Settled companies automatically get a new letter after 6 months
    (adjustable, 0 = never).
 
+## The Frieda family
+
+| Module | What for |
+|---|---|
+| [**Frieda**](https://github.com/nadeo360/friedafetch) (`friedafetch`) | MCP connector: gives AI assistants controlled access to mail, calendars, contacts and notes – at iCloud, Gmail, Telekom, GMX, WEB.DE, Posteo, mailbox.org or any IMAP provider. The base of the extensions. |
+| [**Frieda Postfach**](https://github.com/nadeo360/friedafetch-mail) (`friedafetch_mail`) | Inbox automation: rules with push, receipts, parcels, the daily overview, optional AI sorting. |
+| [**Frieda Drop It!**](https://github.com/nadeo360/friedafetch-dropit) (`friedafetch_dropit`) | GDPR erasure requests to data brokers: sending in rounds, deadlines, reminders, complaint drafts. |
+
+All three are in the Marketplace (HACS). The extensions attach to an account you set up in Frieda, use its
+connection and show the same account switch in their panels, with the names from Frieda.
+
 ## Requirements
 
 - Home Assistant 2026.10 or later
-- [Frieda](https://github.com/nadeo360/friedafetch) 2.0.4 or later with e-mail switched on. If the Frieda account is
-  read-only, Drop It sends nothing.
+- **Frieda 3.0 or later** (`friedafetch`; with an older version a repair asks for the update) with an account that
+  has e-mail switched on. Drop It uses its connection and never asks for a login or password itself. If the account
+  is read-only, Drop It sends nothing. Frieda accounts without Drop It show up in the panel's account switch with
+  *Set up*.
 
-## Installation (local, for testing)
+## Installation
 
-Copy `custom_components/friedafetch_dropit` to `/config/custom_components/` and restart Home Assistant. Then go to
-**Settings → Devices & services → Add integration → Frieda Drop It**, choose the Frieda account and enter your
-details.
+1. Home Assistant 2026.11 or later: [open this repository in the Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=nadeo360&repository=friedafetch-dropit&category=integration) or Settings → Marketplace → **Add from link** and enter `nadeo360/friedafetch-dropit`. Before 2026.11: HACS → ⋮ → Custom repositories → `https://github.com/nadeo360/friedafetch-dropit`, type *Integration*.
+2. Download **Frieda Drop It!** and restart Home Assistant.
+3. Settings → Devices & services → Add integration → **Frieda Drop It!**, choose the Frieda account and enter your
+   details.
+
+**By hand:** unpack the zip of a [release](https://github.com/nadeo360/friedafetch-dropit/releases) into
+`/config/custom_components/friedafetch_dropit/` and restart. `scripts/verify_release.sh` checks its checksum and
+signed provenance (Sigstore) first. On start Drop It compares its files with the list in the release and raises a
+repair when something is missing or does not match.
 
 ## Setup and options
 
@@ -116,8 +146,9 @@ the event.
   US laws (CCPA, California's deletion platform DROP) apply to residents of California only.
 - Companies that take requests only through web forms or want an ID document become a task for you.
 - Whether a reply means "erased" or "refused" is your call. Drop It does not interpret replies.
-- iCloud Mail allows about 1,000 messages a day per account. Drop It stays far below that (20 a day by default, at
-  most 50, at least two minutes apart), so your normal mail keeps working. Bounces from outdated addresses become
+- Every provider limits sending per day (iCloud about 1,000 messages, Gmail about 500, others often fewer). Drop It
+  stays far below that (20 a day by default, at most 50, at least two minutes apart), so your normal mail keeps
+  working. Bounces from outdated addresses become
   tasks; many of them in a short time would be the bigger risk for the account's reputation than the number.
 - In test mode a full round also sends up to the daily limit, but to yourself – for a first try, push single
   companies instead.
@@ -125,21 +156,27 @@ the event.
 
 ## Security and privacy
 
-See [SECURITY.md](SECURITY.md). In short: your details stay in Home Assistant and are hidden in diagnostics. Letters
-go only to addresses from the shipped company list, never to addresses taken from incoming mail. All panel commands
+See [SECURITY.md](https://github.com/nadeo360/friedafetch-dropit/blob/main/SECURITY.md). In short: your details stay in Home Assistant and are hidden in diagnostics. Letters
+go only to addresses from the company list (shipped, or an update you applied after reviewing it), never to addresses
+taken from incoming mail. All panel commands
 and the action are for admins only.
 
 ## Development
 
+How to report bugs, suggest ideas and send pull requests: [CONTRIBUTING.md](https://github.com/nadeo360/friedafetch-dropit/blob/main/CONTRIBUTING.md).
+The architecture is described in the arc42 document [docs/architecture.md](https://github.com/nadeo360/friedafetch-dropit/blob/main/docs/architecture.md).
+
 ```bash
-ln -s ~/ha-icloud-mcp/custom_components/friedafetch custom_components/friedafetch   # Frieda for the tests
-~/ha-icloud-mcp/.venv314/bin/python -m pytest -q
-~/ha-icloud-mcp/.venv314/bin/ruff check custom_components tests scripts
+git clone https://github.com/nadeo360/friedafetch ../friedafetch            # Frieda for the tests
+ln -s ../../friedafetch/custom_components/friedafetch custom_components/friedafetch
+uv pip install -r requirements/test.txt -r requirements/lint.txt            # Python 3.14
+pytest -q && ruff check custom_components tests scripts tools
 python3 scripts/build_catalog.py --fetch       # rebuild the company list
 python scripts/build_icons.py                  # icons and logos from the SVGs (resvg-py, pillow)
 ```
 
-Architecture: [docs/architecture.md](docs/architecture.md).
+Releases are built by `scripts/release.py` (as for Frieda and Frieda Postfach): every CI check locally first, then
+`main` and the tag, the zip with signed provenance and a check of the finished zip.
 
 ## Use of AI
 
@@ -148,9 +185,9 @@ added.
 
 ## Legal notices
 
-See [NOTICE.md](NOTICE.md): origin and licences of the company list, liability, trademarks.
+See [NOTICE.md](https://github.com/nadeo360/friedafetch-dropit/blob/main/NOTICE.md): origin and licences of the company list, liability, trademarks.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The company list contains data under CC0-1.0 (datenanfragen.de) and public records of
+MIT, see [LICENSE](https://github.com/nadeo360/friedafetch-dropit/blob/main/LICENSE). The company list contains data under CC0-1.0 (datenanfragen.de) and public records of
 the State of California.

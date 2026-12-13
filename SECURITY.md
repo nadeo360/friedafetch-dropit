@@ -5,7 +5,7 @@
 ## Reporting a vulnerability
 
 Please do **not** open public issues for security problems. Use GitHub's private reporting instead:
-**Security → Report a vulnerability** in this repository (once it is published). You will get a response within 7
+**Security → Report a vulnerability** in this repository. You will get a response within 7
 days.
 
 ## Supported versions
@@ -73,9 +73,9 @@ Drop It writes formal letters in the user's name to several hundred companies. T
 
 ## Checks in the repository
 
-Ruff (including the bandit rules `S`), pytest with coverage floors, hypothesis fuzzing of the reference parser, and –
-once the repository is published – the same CI, CodeQL, Scorecard and release attestation as the other Frieda
-repositories.
+Ruff (including the bandit rules `S`), pytest with coverage floors, hypothesis fuzzing of the reference parser, and
+the same CI, CodeQL, Scorecard and release attestation as the other Frieda repositories. Release zips carry an
+`integrity.json`; on start Drop It compares its files with it and raises a repair when they differ.
 
 ---
 
@@ -84,7 +84,7 @@ repositories.
 ## Sicherheitslücke melden
 
 Bitte **keine** öffentlichen Issues für Sicherheitsprobleme. Nutze GitHubs private Meldung: **Security → Report a
-vulnerability** in diesem Repository (sobald es veröffentlicht ist). Du bekommst innerhalb von 7 Tagen eine Antwort.
+vulnerability** in diesem Repository. Du bekommst innerhalb von 7 Tagen eine Antwort.
 
 ## Unterstützte Versionen
 
@@ -152,6 +152,6 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
 
 ## Prüfungen im Repository
 
-Ruff (inklusive der Bandit-Regeln `S`), pytest mit Mindestabdeckung, Hypothesis-Fuzzing des Zeichen-Parsers und –
-sobald das Repository veröffentlicht ist – dieselbe CI, CodeQL, Scorecard und Release-Attestierung wie in den anderen
-Frieda-Repositories.
+Ruff (inklusive der Bandit-Regeln `S`), pytest mit Mindestabdeckung, Hypothesis-Fuzzing des Zeichen-Parsers sowie
+dieselbe CI, CodeQL, Scorecard und Release-Attestierung wie in den anderen Frieda-Repositories. Release-ZIPs enthalten
+eine `integrity.json`; beim Start vergleicht Drop It seine Dateien damit und meldet Abweichungen als Reparatur.

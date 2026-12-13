@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  # Frieda version the tests run against (Drop It needs the extension interface and mail_factory of Frieda 2.0.4).
+  # Frieda version the tests run against (Drop It needs Frieda 3.0: extension interface, mail_factory, display names).
   FRIEDA_REF: main
 
 jobs:

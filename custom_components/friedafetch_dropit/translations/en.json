@@ -148,6 +148,10 @@
     "frieda_too_old": {
       "title": "Frieda is too old",
       "description": "Drop It needs Frieda {needed} or later; {version} is installed."
+    },
+    "files_changed": {
+      "title": "Files of Frieda Drop It differ from release {version}",
+      "description": "{count} file(s) of this integration are not those of release {version}: {files}\n\nThat happens when a download broke off, an update only half arrived or files of two versions got mixed. Reinstall the release (or install it again from its zip) and restart Home Assistant. If you changed files on purpose, you can ignore this."
     }
   }
 }

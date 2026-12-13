@@ -1,0 +1,74 @@
+name: Release assets
+
+# Builds the HACS zip from the tagged source and signs it with GitHub's build provenance attestation.
+# Frieda Drop It has no Python requirements of its own, so there is no SBOM.
+
+# It starts with the push of the tag, so the zip is built while CI checks the same commit; it lands in a draft
+# release that scripts/release.py publishes with the notes once CI has passed (or deletes with the tag if not).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to (re)build assets for
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Check that manifest version matches the tag
+        run: |
+          TAG="${{ github.event_name == 'push' && github.ref_name || inputs.tag }}"
+          VERSION=$(python -c "import json; print(json.load(open('custom_components/friedafetch_dropit/manifest.json'))['version'])")
+          echo "tag=$TAG manifest=$VERSION"
+          test "v$VERSION" = "$TAG"
+
+      - name: Build HACS zip
+        run: |
+          cd custom_components/friedafetch_dropit
+          find . -name "__pycache__" -prune -exec rm -rf {} +
+          # integrity.json: the SHA-256 of every file, checked by the integration on start (integrity.py)
+          python ../../scripts/integrity_list.py . > integrity.json
+          zip -r -X ../../friedafetch_dropit.zip . -x "*.pyc"
+          cd ../..
+          sha256sum friedafetch_dropit.zip | tee friedafetch_dropit.zip.sha256
+
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: friedafetch_dropit.zip
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        # the Sigstore bundle of the attestation goes along, so the signature can be checked offline
+        # (cosign verify-blob-attestation / gh attestation verify --bundle) and is visible to OpenSSF Scorecard
+        run: |
+          cp "$BUNDLE" friedafetch_dropit.zip.sigstore.json
+          # the SLSA provenance itself (the DSSE envelope of the bundle), in the usual *.intoto.jsonl form
+          python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['dsseEnvelope']))" "$BUNDLE" > friedafetch_dropit.zip.intoto.jsonl
+          # a draft for scripts/release.py to publish; a release that exists already (rebuild by hand) keeps its state
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Built; waiting for CI." --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" friedafetch_dropit.zip friedafetch_dropit.zip.sha256 friedafetch_dropit.zip.sigstore.json friedafetch_dropit.zip.intoto.jsonl --clobber --repo "$GITHUB_REPOSITORY"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "friedafetch_dropit"
 CORE_DOMAIN = "friedafetch"  # the Frieda connector whose mail account sends the requests
-MIN_FRIEDA_VERSION = "2.0.4"  # mail_factory and the extension interface
+MIN_FRIEDA_VERSION = "3.0.0"  # display names and the account switch of the panels; other mail providers
 
 CONF_ACCOUNT = "account"  # entry_id of the Frieda account
 
