@@ -25,17 +25,17 @@ from .const import (
     CONF_COUNTRY,
     CONF_CREDIT,
     CONF_DAILY_LIMIT,
-    CONF_LIVE,
     CONF_REGION_EU,
     CONF_REGION_US,
     CONF_REPEAT_MONTHS,
+    CONF_TEST_MODE,
     DEFAULT_COUNTRY,
     DEFAULT_CREDIT,
     DEFAULT_DAILY_LIMIT,
-    DEFAULT_LIVE,
     DEFAULT_REGION_EU,
     DEFAULT_REGION_US,
     DEFAULT_REPEAT_MONTHS,
+    DEFAULT_TEST_MODE,
     DOMAIN,
     EVENT,
     MAX_DAILY_LIMIT,
@@ -156,7 +156,7 @@ class Campaign:
 
     @property
     def live(self) -> bool:
-        return bool(self.options.get(CONF_LIVE, DEFAULT_LIVE))
+        return not self.options.get(CONF_TEST_MODE, DEFAULT_TEST_MODE)
 
     @property
     def daily_limit(self) -> int:
@@ -254,7 +254,7 @@ class Campaign:
         return len(self.sent_log)
 
     def counts(self) -> dict[str, int]:
-        counts = dict.fromkeys(STATUSES, 0)
+        counts: dict[str, int] = dict.fromkeys(STATUSES, 0)
         for broker in self.scope():
             counts[self.status(broker.id)] += 1
         return counts
@@ -525,7 +525,7 @@ class Campaign:
             since = last - timedelta(days=2)
         async with self._lock:
             summaries = await self.mail.async_search("INBOX", since=since, limit=SCAN_LIMIT)
-            by_ref = {r.get("ref"): k for k, r in waiting.items() if r.get("ref")}
+            by_ref: dict[str, str] = {str(r["ref"]): k for k, r in waiting.items() if r.get("ref")}
             by_domain: dict[str, str] = {}
             for key in waiting:
                 broker = self.catalog.get(key)

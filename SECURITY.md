@@ -21,8 +21,9 @@ Drop It writes formal letters in the user's name to several hundred companies. T
   HTTP endpoint of its own.
 - **Respects Frieda's switches.** With e-mail switched off in the Frieda account, Drop It neither sends nor reads.
   With Frieda's read-only mode on, it sends nothing.
-- **Test mode first.** A new entry starts in test mode: every letter goes to the user's own address. Real letters
-  require switching test mode off **and** ticking a confirmation in the options. Switching forgets all test records.
+- **Nothing on its own.** Setting up sends nothing. Letters go out only after the user starts a round in the panel
+  (confirmed in a dialog naming the daily limit) or pushes a single company. An optional test mode sends every letter
+  to the user's own address instead; switching it off forgets all test records.
 - **Fixed recipients.** Letters go only to the contact address of a company in the catalogue: the shipped one
   (`data/brokers.json`, built by `scripts/build_catalog.py` from open sources, reviewed as a diff in the repository) or
   an update the user applied in the panel after seeing every changed address.
@@ -62,7 +63,7 @@ Drop It writes formal letters in the user's name to several hundred companies. T
 
 | Threat | Countermeasure |
 |---|---|
-| A bug or a wrong option sends hundreds of letters at once | Test mode by default, confirmation for live mode, daily limit with hard maximum, one letter per tick, send window |
+| A bug or a wrong option sends hundreds of letters at once | Nothing without a round started by the user (confirmed), optional test mode, daily limit with hard maximum, one letter per tick, send window |
 | A reply tricks Drop It into writing to someone else | Recipients come only from the catalogue; replies only change the status |
 | An erasure request closes the user's own account | Mixed-category companies are excluded when the catalogue is built; a test guards it |
 | Personal data leaks through diagnostics, logs or events | Redaction in diagnostics (tested), no personal data in logs or events |
@@ -99,9 +100,9 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
   keinen eigenen HTTP-Endpunkt.
 - **Achtet Friedas Schalter.** Ist E-Mail im Frieda-Konto aus, sendet und liest Drop It nichts. Ist Friedas
   Schreibschutz an, sendet es nichts.
-- **Zuerst Testmodus.** Ein neuer Eintrag startet im Testmodus: Jeder Brief geht an deine eigene Adresse. Echte Briefe
-  verlangen, dass du den Testmodus ausschaltest **und** in den Optionen eine Bestätigung ankreuzt. Beim Umschalten
-  werden alle Testläufe vergessen.
+- **Nichts von allein.** Die Einrichtung verschickt nichts. Briefe gehen erst hinaus, wenn du im Panel eine Runde
+  startest (bestätigt in einem Dialog mit dem Tageslimit) oder eine einzelne Firma anstößt. Ein optionaler Testmodus
+  schickt stattdessen jeden Brief an deine eigene Adresse; beim Ausschalten werden alle Testläufe vergessen.
 - **Feste Empfänger.** Briefe gehen nur an die Kontaktadresse einer Firma aus der Liste: der mitgelieferten
   (`data/brokers.json`, erzeugt von `scripts/build_catalog.py` aus offenen Quellen, im Repository als Diff prüfbar)
   oder einer Aktualisierung, die der Nutzer im Panel übernommen hat, nachdem er jede geänderte Adresse sehen konnte. Nie wird eine Adresse aus einer eingehenden Mail, einer Antwort oder einer Webseite übernommen.
@@ -141,7 +142,7 @@ Drop It schreibt in deinem Namen förmliche Briefe an mehrere hundert Firmen. Da
 
 | Bedrohung | Gegenmaßnahme |
 |---|---|
-| Ein Fehler oder eine falsche Option verschickt Hunderte Briefe auf einmal | Testmodus als Standard, Bestätigung für den Echtbetrieb, Tageslimit mit festem Maximum, ein Brief pro Takt, Versandfenster |
+| Ein Fehler oder eine falsche Option verschickt Hunderte Briefe auf einmal | Nichts ohne eine vom Nutzer gestartete (bestätigte) Runde, optionaler Testmodus, Tageslimit mit festem Maximum, ein Brief pro Takt, Versandfenster |
 | Eine Antwort bringt Drop It dazu, an jemand anderen zu schreiben | Empfänger kommen nur aus der Liste; Antworten ändern nur den Stand |
 | Ein Löschantrag schließt ein eigenes Konto | Firmen mit gemischten Kategorien werden beim Bau der Liste ausgeschlossen; ein Test sichert das ab |
 | Persönliche Daten gelangen in Diagnosedaten, Logs oder Ereignisse | Ausblenden in Diagnosedaten (getestet), keine persönlichen Daten in Logs oder Ereignissen |

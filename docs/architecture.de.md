@@ -84,7 +84,7 @@ eigenen Home Assistant:
   Oberfläche.
 - **Eine Zustandsmaschine je Firma** (`campaign.py`), getaktet von zwei Zeitgebern: alle 3 Minuten Fristen und
   höchstens ein Brief, alle 30 Minuten die Suche nach Antworten.
-- **Sicherheit durch Voreinstellung:** Testmodus, Bestätigung, Tageslimit, Versandfenster, feste Empfänger.
+- **Sicherheit durch Voreinstellung:** nichts ohne Runde des Nutzers, Rückfrage, Tageslimit, Versandfenster, feste Empfänger; Testmodus auf Wunsch.
 - **Liste als Quellcode, Aktualisierung nur mit Zustimmung:** `data/brokers.json` wird von einem Skript gebaut und
   eingecheckt. Im Panel kann der Nutzer die Liste nach denselben Regeln neu bauen lassen; sie gilt erst, wenn er die
   angezeigten Änderungen übernimmt.
@@ -146,10 +146,11 @@ custom_components/friedafetch_dropit/
 3. Absender `mailer-daemon`/`postmaster`: Text holen, Zeichen suchen → `failed` („bounced“).
 4. Gesehene Message-IDs werden gemerkt (höchstens 1000), damit nichts doppelt zählt.
 
-### 6.3 Umschalten auf Echtbetrieb
+### 6.3 Testmodus aus- und einschalten
 
-Die Optionen verlangen das Häkchen; danach lädt der Eintrag neu, `async_load` sieht `live` und löscht alle
-Datensätze mit `test=true` samt Versandzähler.
+Der Testmodus ist die Option `test_mode` (Standard aus). Wird er ausgeschaltet, lädt der Eintrag neu, `async_load`
+sieht `live` und löscht alle Datensätze mit `test=true` samt Versandzähler. Im Echtbetrieb fragt das Panel vor jeder
+Runde mit einem Dialog nach.
 
 ### 6.4 Einzelne Firma anstoßen
 
@@ -182,7 +183,7 @@ Config-Eintrag, Anträge in `.storage/friedafetch_dropit.<entry_id>`. Statische 
 
 ### 8.1 Sicherheit
 
-Siehe [SECURITY.md](../SECURITY.md): Testmodus, Bestätigung, Limits, feste Empfänger, keine Plattformen mit
+Siehe [SECURITY.md](../SECURITY.md): Rückfrage, optionaler Testmodus, Limits, feste Empfänger, keine Plattformen mit
 Nutzerkonten, nur Admins, Diagnose ohne Personendaten, Friedas Schreibschutz wird beachtet.
 
 ### 8.2 Persistenz
@@ -222,7 +223,7 @@ Ruff mit Bandit-Regeln; Mindestabdeckung in `pyproject.toml`.
 | ADR-2 | Nur CC0- und amtliche Quellen | CC BY-NC-SA (Optery, BADBOOL) würde die ganze Liste binden |
 | ADR-3 | Nur „reine“ Datenhändler-Kategorien | Löschanträge an Plattformen könnten eigene Konten schließen |
 | ADR-4 | Auskunfteien nur Auskunft, standardmäßig aus | Löschung selten zulässig; Auskunft ist der sinnvolle erste Schritt |
-| ADR-5 | Testmodus als Standard, Umschalten nur mit Häkchen, Testläufe vergessen | Kein unbeabsichtigter Massenversand; kein falscher „gesendet“-Stand |
+| ADR-5 | Testmodus optional (Standard aus, seit 0.2); Runden nur auf Knopfdruck mit Rückfrage; Testläufe beim Ausschalten vergessen | Wer die Briefe kennt, muss nicht erst umschalten; kein Massenversand ohne bewusste Entscheidung; kein falscher „gesendet“-Stand |
 | ADR-6 | Beschwerden nur als Entwurf | Behörden haben eigene Formulare; die Entscheidung bleibt beim Nutzer |
 | ADR-7 | Zuordnung über Zeichen im Betreff, ersatzweise Domain | Robust ohne Inhaltsanalyse; Antworten behalten meist den Betreff |
 | ADR-8 | Kein Geburtsdatum, kein Ausweis | Datensparsamkeit; Nachfragen landen als Aufgabe beim Nutzer |

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Frieda Drop It!",
-        "description": "Drop It schickt Datenhändlern in deinem Namen Löschanträge nach der DSGVO und behält die Fristen im Blick. Die Briefe gehen über das E-Mail-Konto eines Frieda-Kontos. Zu Beginn ist der Testmodus an: Jeder Brief geht dann nur an dich selbst.",
+        "description": "Drop It schickt Datenhändlern in deinem Namen Löschanträge nach der DSGVO und behält die Fristen im Blick. Die Briefe gehen über das E-Mail-Konto eines Frieda-Kontos. Nichts geht hinaus, bevor du im Panel eine Runde startest oder eine Firma anstößt. Willst du die Briefe erst an dich selbst schicken, schalte in den Optionen den Testmodus ein.",
         "data": {
           "account": "Frieda-Konto"
         }
@@ -80,11 +80,10 @@
       },
       "sending": {
         "title": "Versand und Testmodus",
-        "description": "Im Testmodus geht jeder Brief an dich selbst, mit dem echten Empfänger im Betreff. Schalte ihn erst aus, wenn die Briefe stimmen. Danach gehen echte Anträge in deinem Namen hinaus, und die Testläufe werden vergessen.",
+        "description": "Mit dem Testmodus geht jeder Brief an dich selbst, mit dem echten Empfänger im Betreff – zum Ausprobieren. Ohne ihn gehen die Anträge in deinem Namen an die Firmen. Schaltest du ihn aus, werden die Testläufe vergessen.",
         "data": {
-          "live": "Echte Briefe an die Firmen senden",
-          "live_confirm": "Ich habe die Briefe geprüft und will, dass sie in meinem Namen verschickt werden",
-          "daily_limit": "Briefe pro Tag (höchstens)"
+          "daily_limit": "Briefe pro Tag (höchstens)",
+          "test_mode": "Testmodus: Briefe nur an mich selbst senden"
         },
         "data_description": {
           "daily_limit": "Briefe gehen einzeln zwischen 7 und 21 Uhr hinaus. Wenige pro Tag wirken nicht wie Spam."
@@ -94,8 +93,7 @@
     "error": {
       "required": "Bitte ausfüllen.",
       "too_long": "Zu lang (höchstens 500 Zeichen).",
-      "bad_email": "Mindestens eine Angabe ist keine E-Mail-Adresse.",
-      "confirm_live": "Bitte bestätige, dass echte Briefe hinausgehen sollen."
+      "bad_email": "Mindestens eine Angabe ist keine E-Mail-Adresse."
     }
   },
   "selector": {

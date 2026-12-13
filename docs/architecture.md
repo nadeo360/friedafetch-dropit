@@ -84,7 +84,7 @@ Home Assistant:
   and the user interface.
 - **One state machine per company** (`campaign.py`), driven by two timers: every 3 minutes deadlines and at most one
   letter, every 30 minutes the search for replies.
-- **Safe by default:** test mode, confirmation, daily limit, sending window, fixed recipients.
+- **Safe by default:** nothing without a round started by the user, a confirmation, daily limit, sending window, fixed recipients; test mode on request.
 - **The list as source code, updates only with consent:** `data/brokers.json` is built by a script and checked in. In
   the panel the user can have the list rebuilt by the same rules; it applies only once they accept the changes
   shown.
@@ -146,10 +146,11 @@ The user sets `action` when the company needs something from them. `failed` also
 3. Sender `mailer-daemon`/`postmaster`: fetch the text, look for the reference → `failed` ("bounced").
 4. Seen Message-IDs are remembered (at most 1000) so nothing counts twice.
 
-### 6.3 Switching to live mode
+### 6.3 Switching test mode off and on
 
-The options require the check box; the entry then reloads, `async_load` sees `live` and deletes every record with
-`test=true` together with the send counter.
+Test mode is the option `test_mode` (off by default). When it is switched off, the entry reloads, `async_load` sees
+`live` and deletes every record with `test=true` together with the send counter. In live mode the panel asks with a
+dialog before every round.
 
 ### 6.4 Pushing a single company
 
@@ -183,7 +184,7 @@ entry, requests in `.storage/friedafetch_dropit.<entry_id>`. Static files under 
 
 ### 8.1 Security
 
-See [SECURITY.md](../SECURITY.md): test mode, confirmation, limits, fixed recipients, no platforms with user accounts,
+See [SECURITY.md](../SECURITY.md): confirmation, optional test mode, limits, fixed recipients, no platforms with user accounts,
 admins only, diagnostics without personal data, Frieda's read-only mode is respected.
 
 ### 8.2 Persistence
@@ -221,7 +222,7 @@ Ruff with the bandit rules; coverage floors in `pyproject.toml`.
 | ADR-2 | Only CC0 and public-record sources | CC BY-NC-SA (Optery, BADBOOL) would bind the whole list |
 | ADR-3 | Only "pure" data broker categories | Erasure requests to platforms could close the user's own accounts |
 | ADR-4 | Credit agencies get access requests only, off by default | Erasure is rarely allowed; access is the sensible first step |
-| ADR-5 | Test mode by default, switching only with a check box, test runs forgotten | No unintended bulk sending; no false "sent" status |
+| ADR-5 | Test mode optional (off by default since 0.2); rounds only at the push of a button, with a confirmation; test runs forgotten when it is switched off | Who knows the letters need not switch first; no bulk sending without a conscious decision; no false "sent" status |
 | ADR-6 | Complaints only as drafts | Authorities have their own forms; the decision stays with the user |
 | ADR-7 | Matching by the reference in the subject, else by domain | Robust without analysing content; replies usually keep the subject |
 | ADR-8 | No date of birth, no ID document | Data minimisation; requests for more become a task for the user |

@@ -23,8 +23,7 @@ CONF_CREDIT = "credit_agencies"  # credit agencies get an access request (Art. 1
 CONF_REPEAT_MONTHS = "repeat_months"  # 0 = never repeat on its own
 
 # Sending
-CONF_LIVE = "live"  # False = test mode: every letter goes to the user's own address
-CONF_LIVE_CONFIRM = "live_confirm"  # the check box that has to be ticked to switch test mode off
+CONF_TEST_MODE = "test_mode"  # optional: every letter goes to the user's own address instead of the company
 CONF_DAILY_LIMIT = "daily_limit"
 
 DEFAULT_COUNTRY = "de"
@@ -34,7 +33,7 @@ DEFAULT_REGION_US = True
 DEFAULT_CREDIT = False
 DEFAULT_REPEAT_MONTHS = 6
 MAX_REPEAT_MONTHS = 24
-DEFAULT_LIVE = False
+DEFAULT_TEST_MODE = False  # off: letters go to the companies; nothing leaves before the user starts a round
 DEFAULT_DAILY_LIMIT = 20
 MAX_DAILY_LIMIT = 50  # iCloud allows more, but bursts of formal letters look like spam to the receiving servers
 

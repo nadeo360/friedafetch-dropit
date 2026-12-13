@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockUser
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components.friedafetch_dropit.const import CONF_TEST_MODE, DEFAULT_TEST_MODE
 from custom_components.friedafetch_dropit.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import APPLE_ID, PERSON, setup_core, setup_dropit
@@ -34,7 +35,7 @@ async def test_config_flow(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_configure(result["flow_id"], PERSON)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {"account": core.entry_id}
-    assert result["options"]["live"] is False  # test mode first
+    assert result["options"]["test_mode"] is False  # letters go to the companies; test mode is optional
     assert result["options"]["address"] == "Heidestraße 17\n51147 Köln"
     await hass.async_block_till_done()
     again = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
@@ -46,20 +47,23 @@ async def test_config_flow_without_frieda(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "no_frieda"
 
 
-async def test_live_mode_needs_the_confirmation(hass: HomeAssistant, sent: AsyncMock, inbox: AsyncMock) -> None:
+async def test_test_mode_is_an_option_and_off_by_default(
+    hass: HomeAssistant, sent: AsyncMock, inbox: AsyncMock
+) -> None:
     core = await setup_core(hass)
-    entry = await setup_dropit(hass, core)
+    entry = await setup_dropit(hass, core, test_mode=False)
+    assert entry.runtime_data.campaign.live
+    old = {k: v for k, v in entry.options.items() if k != "test_mode"}
+    assert not old.get(CONF_TEST_MODE, DEFAULT_TEST_MODE)  # an entry from 0.2 or before (no option) sends for real
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     assert flow["type"] is FlowResultType.MENU
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "sending"})
-    result = await hass.config_entries.options.async_configure(flow["flow_id"], {"live": True, "daily_limit": 10})
-    assert result["errors"] == {"live_confirm": "confirm_live"}
-    result = await hass.config_entries.options.async_configure(
-        flow["flow_id"], {"live": True, "live_confirm": True, "daily_limit": 10}
-    )
+    result = await hass.config_entries.options.async_configure(flow["flow_id"], {"test_mode": True, "daily_limit": 10})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert entry.options["live"] is True and "live_confirm" not in entry.options
+    assert entry.options["test_mode"] is True and entry.options["daily_limit"] == 10
+    assert not entry.runtime_data.campaign.live
+
     assert entry.options["full_name"] == PERSON["full_name"]  # the other options stay
 
 

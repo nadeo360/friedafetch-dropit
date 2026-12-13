@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Frieda Drop It!",
-        "description": "Drop It sends GDPR erasure requests to data brokers in your name and keeps track of the deadlines. The letters go out through the mail account of a Frieda account. Test mode is on at first: every letter then goes to you only.",
+        "description": "Drop It sends GDPR erasure requests to data brokers in your name and keeps track of the deadlines. The letters go out through the mail account of a Frieda account. Nothing goes out before you start a round or push a company in the panel. To send the letters to yourself first, switch on test mode in the options.",
         "data": {
           "account": "Frieda account"
         }
@@ -80,11 +80,10 @@
       },
       "sending": {
         "title": "Sending and test mode",
-        "description": "In test mode every letter goes to you, with the real recipient in the subject. Switch it off only when the letters are right. Then real requests go out in your name, and the test runs are forgotten.",
+        "description": "In test mode every letter goes to you, with the real recipient in the subject – for trying it out. Without it the requests go to the companies in your name. Switching it off forgets the test runs.",
         "data": {
-          "live": "Send real letters to the companies",
-          "live_confirm": "I have checked the letters and want them sent in my name",
-          "daily_limit": "Letters per day (at most)"
+          "daily_limit": "Letters per day (at most)",
+          "test_mode": "Test mode: send letters to myself only"
         },
         "data_description": {
           "daily_limit": "Letters go out one at a time between 07:00 and 21:00. A few a day do not look like spam."
@@ -94,8 +93,7 @@
     "error": {
       "required": "Please fill in.",
       "too_long": "Too long (500 characters at most).",
-      "bad_email": "At least one entry is not an e-mail address.",
-      "confirm_live": "Please confirm that real letters should go out."
+      "bad_email": "At least one entry is not an e-mail address."
     }
   },
   "selector": {

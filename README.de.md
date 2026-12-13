@@ -24,8 +24,9 @@ Drop It ist eine Erweiterung von [Frieda](https://github.com/nadeo360/friedafetc
 das Mailkonto eines Frieda-Kontos – bei iCloud, Gmail, Telekom, GMX, WEB.DE, Posteo, mailbox.org oder jedem anderen
 Anbieter, den Frieda anbindet. Ein zweites Passwort ist nicht nötig.
 
-> **Zu Beginn ist der Testmodus an:** Jeder Brief geht dann nur an dich selbst, mit dem echten Empfänger im Betreff.
-> Echte Briefe schickt Drop It erst, wenn du es ausdrücklich einschaltest.
+> **Nichts geht von allein hinaus:** Briefe verschickt Drop It erst, wenn du im Panel eine Runde startest (mit
+> Rückfrage) oder eine einzelne Firma anstößt. Zum Ausprobieren gibt es einen **Testmodus** in den Optionen: Dann geht
+> jeder Brief nur an dich selbst, mit dem echten Empfänger im Betreff.
 
 ## Was Drop It tut
 
@@ -91,15 +92,15 @@ und meldet per Reparatur, wenn etwas fehlt oder nicht passt.
 |---|---|---|
 | Persönliche Angaben | Name, Anschrift, frühere Anschriften, weitere E-Mail-Adressen, Land | – |
 | Welche Firmen | Europa, USA, Auskunfteien, Wiederholen nach … Monaten | an, an, aus, 6 |
-| Versand und Testmodus | Echte Briefe senden (nur mit Bestätigung), Briefe pro Tag | aus, 20 |
+| Versand und Testmodus | Testmodus (Briefe nur an mich), Briefe pro Tag | aus, 20 |
 
 Gib nur an, was die Firmen zum Finden deiner Daten brauchen. Ein Geburtsdatum fragt Drop It bewusst nicht ab: Fragt
 eine Firma nach, entscheidest du im Einzelfall.
 
-**Testmodus.** Solange er an ist, geht jeder Brief an die Adresse des Frieda-Kontos, mit dem Hinweis
-`[TEST → empfaenger@firma]` im Betreff. Schalte ihn erst aus, wenn die Briefe stimmen; dafür musst du ein Häkchen
-setzen. Beim Umschalten vergisst Drop It alle Testläufe, damit nichts als gesendet gilt, was nie eine Firma erreicht
-hat.
+**Testmodus (optional).** Schaltest du ihn in den Optionen ein, geht jeder Brief an die Adresse des Frieda-Kontos,
+mit dem Hinweis `[TEST → empfaenger@firma]` im Betreff – gut, um Briefe und Vorlagen erst an dir selbst zu prüfen.
+Schaltest du ihn wieder aus, vergisst Drop It alle Testläufe, damit nichts als gesendet gilt, was nie eine Firma
+erreicht hat. Ohne Testmodus fragt das Panel vor jeder Runde noch einmal nach, ob echte Briefe hinausgehen sollen.
 
 ## Panel
 

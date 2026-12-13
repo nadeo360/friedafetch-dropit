@@ -84,7 +84,7 @@ async def setup_dropit(hass: HomeAssistant, core: MockConfigEntry, **options: An
         title="Drop It (test)",
         unique_id=core.entry_id,
         data={"account": core.entry_id},
-        options={**PERSON, **options},
+        options={**PERSON, "test_mode": True, **options},
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

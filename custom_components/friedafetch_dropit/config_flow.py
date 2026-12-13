@@ -28,20 +28,19 @@ from .const import (
     CONF_EMAILS,
     CONF_FORMER_ADDRESSES,
     CONF_FULL_NAME,
-    CONF_LIVE,
-    CONF_LIVE_CONFIRM,
     CONF_REGION_EU,
     CONF_REGION_US,
     CONF_REPEAT_MONTHS,
+    CONF_TEST_MODE,
     CORE_DOMAIN,
     COUNTRIES,
     DEFAULT_COUNTRY,
     DEFAULT_CREDIT,
     DEFAULT_DAILY_LIMIT,
-    DEFAULT_LIVE,
     DEFAULT_REGION_EU,
     DEFAULT_REGION_US,
     DEFAULT_REPEAT_MONTHS,
+    DEFAULT_TEST_MODE,
     DOMAIN,
     MAX_DAILY_LIMIT,
     MAX_REPEAT_MONTHS,
@@ -149,7 +148,7 @@ class DropItConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     title=title,
                     data={CONF_ACCOUNT: self._account},
-                    options={**_clean(user_input), CONF_LIVE: DEFAULT_LIVE},
+                    options={**_clean(user_input), CONF_TEST_MODE: DEFAULT_TEST_MODE},
                 )
         return self.async_show_form(step_id="person", data_schema=_person_schema(user_input or {}), errors=errors)
 
@@ -200,22 +199,17 @@ class DropItOptionsFlow(OptionsFlow):
         )
 
     async def async_step_sending(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
         o = self.config_entry.options
         if user_input is not None:
-            confirmed = bool(user_input.pop(CONF_LIVE_CONFIRM, False))
-            if user_input.get(CONF_LIVE) and not o.get(CONF_LIVE) and not confirmed:
-                errors[CONF_LIVE_CONFIRM] = "confirm_live"
-            else:
-                user_input[CONF_DAILY_LIMIT] = int(user_input.get(CONF_DAILY_LIMIT) or DEFAULT_DAILY_LIMIT)
-                return self._save(user_input)
+            user_input.pop("live", None)  # the switch of 0.2 and before: test mode is its own option now
+            user_input[CONF_DAILY_LIMIT] = int(user_input.get(CONF_DAILY_LIMIT) or DEFAULT_DAILY_LIMIT)
+            return self._save(user_input)
         vol = _vol()
         return self.async_show_form(
             step_id="sending",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_LIVE, default=o.get(CONF_LIVE, DEFAULT_LIVE)): BooleanSelector(),
-                    vol.Optional(CONF_LIVE_CONFIRM, default=False): BooleanSelector(),
+                    vol.Required(CONF_TEST_MODE, default=o.get(CONF_TEST_MODE, DEFAULT_TEST_MODE)): BooleanSelector(),
                     vol.Required(
                         CONF_DAILY_LIMIT, default=o.get(CONF_DAILY_LIMIT, DEFAULT_DAILY_LIMIT)
                     ): NumberSelector(
@@ -223,5 +217,4 @@ class DropItOptionsFlow(OptionsFlow):
                     ),
                 }
             ),
-            errors=errors,
         )

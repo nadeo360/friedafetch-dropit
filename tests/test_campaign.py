@@ -26,6 +26,8 @@ def _noon(hass: HomeAssistant) -> None:
 
 
 def make(hass: HomeAssistant, catalog: Catalog, mail: FakeMail | None = None, **opts: Any) -> Campaign:
+    # the tests run in test mode unless they ask for live=True
+    opts.setdefault("test_mode", not opts.pop("live", False))
     return Campaign(hass, "e1", catalog, mail or FakeMail(), {**PERSON, **opts})
 
 

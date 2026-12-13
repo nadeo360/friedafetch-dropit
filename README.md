@@ -24,8 +24,9 @@ Drop It is an extension of [Frieda](https://github.com/nadeo360/friedafetch) and
 account of a Frieda account – at iCloud, Gmail, Telekom, GMX, WEB.DE, Posteo, mailbox.org or any other provider
 Frieda connects to. No second password is needed.
 
-> **Test mode is on at first:** every letter then goes to you only, with the real recipient in the subject. Drop It
-> sends real letters only once you explicitly switch them on.
+> **Nothing goes out on its own:** Drop It sends letters only when you start a round in the panel (it asks once
+> more) or push a single company. For trying it out there is a **test mode** in the options: every letter then goes
+> to you only, with the real recipient in the subject.
 
 ## What Drop It does
 
@@ -90,15 +91,15 @@ repair when something is missing or does not match.
 |---|---|---|
 | Personal details | Name, address, former addresses, further e-mail addresses, country | – |
 | Which companies | Europe, USA, credit agencies, repeat after … months | on, on, off, 6 |
-| Sending and test mode | Send real letters (only with confirmation), letters per day | off, 20 |
+| Sending and test mode | Test mode (letters to me only), letters per day | off, 20 |
 
 Give only what the companies need to find your data. Drop It deliberately does not ask for a date of birth: if a
 company asks for it, you decide case by case.
 
-**Test mode.** While it is on, every letter goes to the address of the Frieda account, marked
-`[TEST → recipient@company]` in the subject. Switch it off only when the letters are right; a check box has to be
-ticked for that. When switching, Drop It forgets all test runs, so nothing counts as sent that never reached a
-company.
+**Test mode (optional).** Switched on in the options, every letter goes to the address of the Frieda account, marked
+`[TEST → recipient@company]` in the subject – a good way to check letters and templates on yourself first. When you
+switch it off again, Drop It forgets all test runs, so nothing counts as sent that never reached a company. Without
+test mode the panel asks once more before every round whether real letters should go out.
 
 ## Panel
 

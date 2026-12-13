@@ -807,8 +807,17 @@ class DropItPanel extends HTMLElement {
       this._s.open = this._s.open === id ? null : id;
       return this._render();
     }
-    if (a === "round")
+    if (a === "round" && this._s.data?.summary?.live) {
+      // real letters in the user's name: say so once more before a whole round goes out
+      this._s.confirm = { title: t.confirmRound, text: fmt(t.confirmRoundText, this._s.data.summary.daily_limit), ok: t.startRound, icon: "paw", kind: "round" };
+      this._render();
+      this.shadowRoot.querySelector("[data-action='confirm-no']:not(.modal-backdrop)")?.focus();
+      return;
+    }
+    if (a === "round" || (a === "confirm-yes" && this._s.confirm?.kind === "round")) {
+      this._s.confirm = null;
       return this._do({ type: "friedafetch_dropit/round" }, (r) => W.toast(this, r.queued ? fmt(t.roundQueued, r.queued) : t.roundNothing));
+    }
     if (a === "scan") return this._do({ type: "friedafetch_dropit/scan" }, (r) => W.toast(this, fmt(t.scanDone, r.changed)));
     if (a === "letter") {
       const kind = el.dataset.kind || "request";

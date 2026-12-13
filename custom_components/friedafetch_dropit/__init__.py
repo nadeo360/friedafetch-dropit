@@ -137,7 +137,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DropItConfigEntry) -> bo
 
     # own IMAP connection, so the scans never wait for (or hold up) the assistants using Frieda
     factory = getattr(clients, "mail_factory", None)
-    mail = factory() if callable(factory) else clients.mail
+    mail: Any = factory() if callable(factory) else clients.mail
     if mail is not clients.mail:
         entry.async_on_unload(mail.async_close)
 
